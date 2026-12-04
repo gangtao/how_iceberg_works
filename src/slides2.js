@@ -79,17 +79,17 @@ slide({id:'commit',wl:230,title:'A commit in five steps',
     const on=async i=>{await A.fade(sp[i],1,200);const r=sp[i].querySelector('rect');r.setAttribute('stroke',C.hl);r.setAttribute('stroke-width',3);};
     // 1 data files
     await on(0);const f7=ftile(sv,720,485,'f7.parquet',{w:122,h:40,size:13,hl:'new'}),f8=ftile(sv,860,485,'f8.parquet',{w:122,h:40,size:13,hl:'new'});
-    await A.pop(f7);await A.pop(f8);
+    await A.pop(f7);await A.pop(f8);await A.wait(700);
     // 2 manifest
     await on(1);const m3=ftile(sv,790,385,'m3.avro',{w:140,icon:'list-checks',hl:'new'});await A.pop(m3);
-    await all(A.draw(arr(sv,770,407,725,463,{c:'hl',sw:3}),250),A.draw(arr(sv,810,407,855,463,{c:'hl',sw:3}),250));
+    await all(A.draw(arr(sv,770,407,725,463,{c:'hl',sw:3}),250),A.draw(arr(sv,810,407,855,463,{c:'hl',sw:3}),250));await A.wait(700);
     // 3 manifest list (reuses m1, m2)
     await on(2);const s4=ftile(sv,690,290,'snap-4.avro',{w:170,icon:'list',hl:'new'});await A.pop(s4);
-    await all(A.draw(arr(sv,620,300,330,375,{c:'hl',sw:2.5,dash:'5 7'}),400),A.draw(arr(sv,650,312,500,370,{c:'hl',sw:2.5,dash:'5 7'}),400),A.draw(arr(sv,720,312,775,361,{c:'hl',sw:3}),300));
+    await all(A.draw(arr(sv,620,300,330,375,{c:'hl',sw:2.5,dash:'5 7'}),400),A.draw(arr(sv,650,312,500,370,{c:'hl',sw:2.5,dash:'5 7'}),400),A.draw(arr(sv,720,312,775,361,{c:'hl',sw:3}),300));await A.wait(700);
     // 4 metadata
     await on(3);const v4=ftile(sv,690,165,'v4.metadata.json',{w:210,icon:'file-json',hl:'new'});await A.pop(v4);
     await A.draw(arr(sv,690,187,690,266,{c:'hl',sw:3}),300);
-    await A.wait(400);
+    await A.wait(900);
     // 5 swap
     await on(4);
     await A.fade(base[0],0,250);const nl=carr(sv,215,62,500,40,600,143,{c:'hl'});await A.draw(nl,450);

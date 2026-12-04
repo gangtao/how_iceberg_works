@@ -34,7 +34,7 @@
   pb.onclick=()=>setPause(!PAUSED);
   ['replay','auto','pause'].forEach(id=>{const e=document.getElementById(id);e.textContent=T(e.textContent);});
   const hint=document.querySelector('.ctl .hint');if(hint)hint.textContent=T(hint.textContent);
-  const lb=document.getElementById('lang');lb.textContent=LANG==='zh'?'EN':'中文';
+  const lb=document.getElementById('lang');if(!Object.keys(ZH).length)lb.style.display='none';lb.textContent=LANG==='zh'?'EN':'中文';
   const relabel=()=>{lb.textContent=LANG==='zh'?'EN':'中文';document.getElementById('replay').textContent=T('Replay');ab.textContent=T('Auto-play: '+(auto?'on':'off'));pb.textContent=T(PAUSED?'Resume':'Pause');if(hint)hint.textContent=T('Keys: ← → to move, P to pause, R to replay');groups.forEach(g=>{g.el.querySelector('b').textContent=T(g.name);});document.documentElement.lang=LANG==='zh'?'zh-CN':'en';};
   lb.onclick=()=>{LANG=LANG==='zh'?'en':'zh';try{localStorage.setItem('deck-lang',LANG);}catch(e){}relabel();go(cur,true);};
   ab.onclick=()=>{auto=!auto;ab.textContent=T('Auto-play: '+(auto?'on':'off'));if(auto&&window.__deck.done)go(cur+1);};

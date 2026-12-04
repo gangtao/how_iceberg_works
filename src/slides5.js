@@ -162,7 +162,7 @@ slide({id:'housekeeping',wl:330,title:'Housekeeping',
     for(const x of d) A.pop(x,200);
     // 2: an orphan file
     const ok=[0,1].map(i=>ftile(sv,xs[1]-80+i*160,420,'f'+(i+1)+'.parquet',{w:140,h:40,size:12}));
-    const orf=ftile(sv,xs[1],490,'tmp-91.parquet',{w:160,h:40,size:12,hl:'del'});orf.querySelector('rect').setAttribute('stroke-dasharray','6 6');
+    const orf=ftile(sv,xs[1],480,'tmp-91.parquet',{w:160,h:40,size:12,hl:'del'});orf.querySelector('rect').setAttribute('stroke-dasharray','6 6');
     for(const f of ok) A.pop(f,200);A.pop(orf,200);
     // 3: many manifests
     const ms=[];for(let i=0;i<8;i++)ms.push(ftile(sv,xs[2]-135+(i%4)*90,400+Math.floor(i/4)*52,'m'+(i+1),{w:80,h:40,size:12,icon:null}));
@@ -171,24 +171,23 @@ slide({id:'housekeeping',wl:330,title:'Housekeeping',
     await all(...d.slice(0,3).map(x=>A.fade(x,.15,400)),A.fade(orf,0,500),...ms.map(m=>A.fade(m,0,400)));
     const mm=[0,1].map(i=>ftile(sv,xs[2]-80+i*160,440,'m'+(i+9)+'.avro',{w:140,h:44,size:13,hl:'new',icon:'list-checks'}));
     await all(...mm.map(m=>A.pop(m,300)));
-    const lab=G(sv,0,0,0);txt(lab,xs[0],480,'snapshots 1 to 3 gone',{size:14,fill:C.umute});txt(lab,xs[1],545,'orphan deleted',{size:14,fill:C.umute});txt(lab,xs[2],500,'8 manifests → 2',{size:14,fill:C.umute});
+    const lab=G(sv,0,0,0);txt(lab,xs[0],480,'snapshots 1 to 3 gone',{size:14,fill:C.umute});txt(lab,xs[1],480,'orphan deleted',{size:14,fill:C.umute});txt(lab,xs[2],500,'8 manifests → 2',{size:14,fill:C.umute});
     await A.fade(lab,1,300);
   }});
 
-slide({id:'next',wl:360,title:'What\'s new, and what\'s next',
-  sub:'Format v3 is the current spec. Format v4 is being designed now.',
-  cap:'v3 adds deletion vectors, row lineage, default values, new types (variant, geometry and geography, nanosecond timestamps) and table encryption. The v4 proposals aim at faster commits: a metadata tree whose root can point at data files directly, so one write can commit, plus typed column stats and relative paths. v4 is not final, and older readers will not read v4 metadata.',
+slide({id:'next',wl:330,title:'What\'s new, and what\'s next',
+  sub:'Format v3 is in use today. Format v4 is being written into the spec now.',
+  cap:'v3 adds deletion vectors, row lineage, default values, new types (variant, geometry and geography, nanosecond timestamps) and table encryption keys. v4 restructures the metadata for faster, smaller commits: an adaptive metadata tree whose root can point at data files directly, relative file paths, column-oriented stats and table constraints. It also stops new equality deletes. v4 is still being finalized, and older readers will not read v4 metadata.',
   async play(A){
-    const v3=G(sv,0,0,0);rowlab(v3,40,50,'format v3: the current spec',{size:19});await A.fade(v3,1,250);
-    const F3=['deletion vectors','row lineage','default values','variant type','geometry / geography','nanosecond timestamps','table encryption'];
+    const v3=G(sv,0,0,0);rowlab(v3,40,50,'format v3: in use today',{size:19});await A.fade(v3,1,250);
+    const F3=['deletion vectors','row lineage','default values','variant type','geometry / geography','nanosecond timestamps','table encryption keys'];
     const p3=F3.map((s,i)=>pill(sv,[170,390,600,815,250,560,880][i],[120,120,120,120,190,190,190][i],'check',s,{size:15,h:40}));
     for(const p of p3) await A.pop(p,180);
-    const st=G(sv,0,0,0);txt(st,1150,150,'available',{size:16,w:900,fill:'#13795B'});txt(st,1150,176,'in current releases',{size:14,dim:1});await A.fade(st,1,250);
-    const v4=G(sv,0,0,0);rowlab(v4,40,400,'format v4: proposed, still in design',{size:19,fill:C.hl});await A.fade(v4,1,250);
-    const F4=['single-file commits','adaptive metadata tree','typed column stats','relative file paths'];
-    const p4=F4.map((s,i)=>{const p=pill(sv,[190,470,750,1010][i],460,null,s,{size:15,h:40});p.querySelector('rect').setAttribute('stroke-dasharray','6 6');return p;});
+    const v4=G(sv,0,0,0);rowlab(v4,40,375,'format v4: still being finalized',{size:19,fill:C.hl});await A.fade(v4,1,250);
+    const F4=['adaptive metadata tree','single-file commits','relative file paths','column-oriented stats','table constraints','no new equality deletes'];
+    const p4=F4.map((s,i)=>{const p=pill(sv,[200,480,740,260,520,800][i],[430,430,430,495,495,495][i],null,s,{size:15,h:40});p.querySelector('rect').setAttribute('stroke-dasharray','6 6');return p;});
     for(const p of p4) await A.pop(p,200);
-    const why=G(sv,0,0,0);txt(why,640,535,'aim: commits in seconds instead of minutes, which matters most for streaming',{size:16,w:800});await A.fade(why,1,300);
+    const why=G(sv,0,0,0);txt(why,640,558,'aim: commits in seconds instead of minutes, which matters most for streaming',{size:16,w:800});await A.fade(why,1,300);
   }});
 
 slide({id:'end',wl:380,berg:[1080,250,150],bergOp:.25,title:'Recap',

@@ -26,7 +26,7 @@ Numbers marked "illustrative" are examples to show the mechanism, not benchmarks
 
 ## Use
 
-Open `index.html` in a browser. Keys: `←` `→` to move, `P` to pause, `R` to replay. Swipe works on phones. `Auto-play` steps through the whole deck. Deep link to a slide with `#n`, speed up with `?speed=2`. The `中文` button is wired in; Chinese text is not filled in yet.
+Open `index.html` in a browser. Keys: `←` `→` to move, `P` to pause, `R` to replay. Swipe works on phones. `Auto-play` steps through the whole deck. Deep link to a slide with `#n`, speed up with `?speed=2`. The language switch is built in but hidden until `src/zh.json` has Chinese text.
 
 `styles/index.html` holds the five style options the waterline style was chosen from, and [PLAN.md](PLAN.md) the slide plan.
 

@@ -246,7 +246,7 @@ function seabed(p,y,n=8,o={}){const g=G(p,0,0,0);const w=o.w||132,gap=o.gap||10,
 /* ===== Basics ===== */
 slide({id:'cover',wl:360,berg:[640,175,260],title:'How Apache Iceberg Works',
   sub:'An open table format: how a pile of files in object storage becomes a reliable table.',
-  cap:'Like an iceberg, the part you see is small: a few kilobytes of metadata on top of terabytes of data files. The rest of the deck shows how that small top part runs the whole table. Press → to start.',
+  cap:'Like an iceberg, the part you see is small: a small amount of metadata on top of a huge mass of data files. The rest of the deck shows how that small top part runs the whole table. Press → to start.',
   async play(A){
     const lg=G(sv,0,0,0);ico(lg,'logo-iceberg',78,78,84);
     const t=G(sv,0,0,0);txt(t,138,62,'How Apache Iceberg Works',{a:'start',size:42,w:900});txt(t,140,106,'tables on object storage, one moving picture at a time',{a:'start',size:19,dim:1,w:700});
@@ -256,12 +256,12 @@ slide({id:'cover',wl:360,berg:[640,175,260],title:'How Apache Iceberg Works',
     for(const e of es) await A.pop(e,240);
     const ls=es.map((e,i)=>carr(sv,150+i*110+28,244,430,150,600,200,{dash:'3 9',sw:3,noarrow:1}));
     await all(...ls.map(l=>A.draw(l,500)));
-    const top=G(sv,0,0,0);txt(top,790,250,'metadata',{a:'start',size:22,w:900});txt(top,790,280,'kilobytes, above the water',{a:'start',size:16,dim:1});
+    const top=G(sv,0,0,0);txt(top,790,250,'metadata',{a:'start',size:22,w:900});txt(top,790,280,'small, above the water',{a:'start',size:16,dim:1});
     await A.fade(top,1,300);
     const tiles=[[560,430,'f1.parquet'],[700,430,'f2.parquet'],[630,492,'f3.parquet'],[770,492,'f4.parquet']].map(([x,y,s])=>ftile(sv,x,y,s,{w:130,h:40,size:13}));
     for(const f of tiles) A.pop(f,260);
     await A.wait(300);
-    const bot=G(sv,0,0,0);txt(bot,900,430,'data files',{a:'start',size:22,w:900});txt(bot,900,460,'terabytes, below the water',{a:'start',size:16,dim:1});
+    const bot=G(sv,0,0,0);txt(bot,900,430,'data files',{a:'start',size:22,w:900});txt(bot,900,460,'huge, below the water',{a:'start',size:16,dim:1});
     await A.fade(bot,1,300);
   }});
 
@@ -281,7 +281,7 @@ slide({id:'problem',wl:230,title:'The problem: a table that is just folders',
     await A.fade(cnt,1,250);
     const pr=[];
     for(let i=0;i<3;i++){const l=carr(sv,185,140,X[i]-120,190,X[i],276,{dash:'2 9',sw:3,c:'ice'});pr.push(l);await all(A.draw(l,380),A.count(n,i,i+1,380));}
-    const more=G(sv,0,0,0);txt(more,1060,182,'one per folder; big tables have thousands',{size:14,dim:1,w:700});
+    const more=G(sv,0,0,0);txt(more,1060,182,'one per folder (illustrative count)',{size:14,dim:1,w:700});
     await A.fade(more,1,250);await A.count(n,3,12000,1100);
     for(const l of pr) A.fade(l,0,300);
     // a writer adds three files, a reader sees two
@@ -337,7 +337,7 @@ slide({id:'layers',wl:200,berg:[640,78,180],bergOp:.25,title:'The layers, top to
     await A.fade(labs[4],1,200);
     for(let i=0;i<6;i++){const s=i<3?0:1;l=arr(sv,s?530:230,367,260+i*140,438,{sw:2.5,noarrow:1});A.draw(l,250);await A.pop(df[i],180);}
     const sz=G(sv,0,0,0);
-    const b1=pill(sz,880,150,'file-json','kilobytes',{size:15,h:36,show:1});
+    const b1=pill(sz,880,150,'file-json','kilobytes to megabytes',{size:15,h:36,show:1});
     const b2=pill(sz,1110,540,'database','gigabytes to petabytes',{size:15,h:36,show:1});
     await A.fade(sz,1,400);
   }});
@@ -521,17 +521,17 @@ slide({id:'commit',wl:230,title:'A commit in five steps',
     const on=async i=>{await A.fade(sp[i],1,200);const r=sp[i].querySelector('rect');r.setAttribute('stroke',C.hl);r.setAttribute('stroke-width',3);};
     // 1 data files
     await on(0);const f7=ftile(sv,720,485,'f7.parquet',{w:122,h:40,size:13,hl:'new'}),f8=ftile(sv,860,485,'f8.parquet',{w:122,h:40,size:13,hl:'new'});
-    await A.pop(f7);await A.pop(f8);
+    await A.pop(f7);await A.pop(f8);await A.wait(700);
     // 2 manifest
     await on(1);const m3=ftile(sv,790,385,'m3.avro',{w:140,icon:'list-checks',hl:'new'});await A.pop(m3);
-    await all(A.draw(arr(sv,770,407,725,463,{c:'hl',sw:3}),250),A.draw(arr(sv,810,407,855,463,{c:'hl',sw:3}),250));
+    await all(A.draw(arr(sv,770,407,725,463,{c:'hl',sw:3}),250),A.draw(arr(sv,810,407,855,463,{c:'hl',sw:3}),250));await A.wait(700);
     // 3 manifest list (reuses m1, m2)
     await on(2);const s4=ftile(sv,690,290,'snap-4.avro',{w:170,icon:'list',hl:'new'});await A.pop(s4);
-    await all(A.draw(arr(sv,620,300,330,375,{c:'hl',sw:2.5,dash:'5 7'}),400),A.draw(arr(sv,650,312,500,370,{c:'hl',sw:2.5,dash:'5 7'}),400),A.draw(arr(sv,720,312,775,361,{c:'hl',sw:3}),300));
+    await all(A.draw(arr(sv,620,300,330,375,{c:'hl',sw:2.5,dash:'5 7'}),400),A.draw(arr(sv,650,312,500,370,{c:'hl',sw:2.5,dash:'5 7'}),400),A.draw(arr(sv,720,312,775,361,{c:'hl',sw:3}),300));await A.wait(700);
     // 4 metadata
     await on(3);const v4=ftile(sv,690,165,'v4.metadata.json',{w:210,icon:'file-json',hl:'new'});await A.pop(v4);
     await A.draw(arr(sv,690,187,690,266,{c:'hl',sw:3}),300);
-    await A.wait(400);
+    await A.wait(900);
     // 5 swap
     await on(4);
     await A.fade(base[0],0,250);const nl=carr(sv,215,62,500,40,600,143,{c:'hl'});await A.draw(nl,450);
@@ -835,12 +835,12 @@ slide({id:'mor',wl:230,title:'Deletes, way 2: merge-on-read',
     const l1=arr(sv,385,400,1030,410,{sw:3}),l2=arr(sv,815,340,1040,395,{c:'hl',sw:3}),l3=arr(sv,815,490,1040,428,{c:'vio',sw:3});
     await all(A.draw(l1,400),A.draw(l2,400),A.draw(l3,400));
     f.rows[6].setAttribute('fill',C.bad);f.rows[6].style.opacity=.5;
-    const sk=pill(sv,1080,525,'eye','row 42 skipped',{size:14,h:32});await A.pop(sk);
+    const sk=pill(sv,1080,525,'eye','id 42 skipped',{size:14,h:32});await A.pop(sk);
     await fillMeter(A,wm);await fillMeter(A,rm);
   }});
 
 slide({id:'dv',wl:230,title:'Deletes, way 3: deletion vectors (format v3)',
-  sub:'One compact bitmap per data file marks its deleted rows. All bitmaps live together in a Puffin file.',
+  sub:'One compact bitmap per data file marks its deleted rows. The bitmaps are stored in Puffin files.',
   cap:'Deletion vectors keep merge-on-read cheap to write and make it cheap to read: a reader loads one small bitmap per file instead of scanning delete files. In format v3 they replace position delete files.',
   async play(A){
     const v=pill(sv,200,80,'sparkles','format v3',{k:'hl',size:16});await A.pop(v);
@@ -1038,7 +1038,7 @@ slide({id:'housekeeping',wl:330,title:'Housekeeping',
     for(const x of d) A.pop(x,200);
     // 2: an orphan file
     const ok=[0,1].map(i=>ftile(sv,xs[1]-80+i*160,420,'f'+(i+1)+'.parquet',{w:140,h:40,size:12}));
-    const orf=ftile(sv,xs[1],490,'tmp-91.parquet',{w:160,h:40,size:12,hl:'del'});orf.querySelector('rect').setAttribute('stroke-dasharray','6 6');
+    const orf=ftile(sv,xs[1],480,'tmp-91.parquet',{w:160,h:40,size:12,hl:'del'});orf.querySelector('rect').setAttribute('stroke-dasharray','6 6');
     for(const f of ok) A.pop(f,200);A.pop(orf,200);
     // 3: many manifests
     const ms=[];for(let i=0;i<8;i++)ms.push(ftile(sv,xs[2]-135+(i%4)*90,400+Math.floor(i/4)*52,'m'+(i+1),{w:80,h:40,size:12,icon:null}));
@@ -1047,24 +1047,23 @@ slide({id:'housekeeping',wl:330,title:'Housekeeping',
     await all(...d.slice(0,3).map(x=>A.fade(x,.15,400)),A.fade(orf,0,500),...ms.map(m=>A.fade(m,0,400)));
     const mm=[0,1].map(i=>ftile(sv,xs[2]-80+i*160,440,'m'+(i+9)+'.avro',{w:140,h:44,size:13,hl:'new',icon:'list-checks'}));
     await all(...mm.map(m=>A.pop(m,300)));
-    const lab=G(sv,0,0,0);txt(lab,xs[0],480,'snapshots 1 to 3 gone',{size:14,fill:C.umute});txt(lab,xs[1],545,'orphan deleted',{size:14,fill:C.umute});txt(lab,xs[2],500,'8 manifests → 2',{size:14,fill:C.umute});
+    const lab=G(sv,0,0,0);txt(lab,xs[0],480,'snapshots 1 to 3 gone',{size:14,fill:C.umute});txt(lab,xs[1],480,'orphan deleted',{size:14,fill:C.umute});txt(lab,xs[2],500,'8 manifests → 2',{size:14,fill:C.umute});
     await A.fade(lab,1,300);
   }});
 
-slide({id:'next',wl:360,title:'What\'s new, and what\'s next',
-  sub:'Format v3 is the current spec. Format v4 is being designed now.',
-  cap:'v3 adds deletion vectors, row lineage, default values, new types (variant, geometry and geography, nanosecond timestamps) and table encryption. The v4 proposals aim at faster commits: a metadata tree whose root can point at data files directly, so one write can commit, plus typed column stats and relative paths. v4 is not final, and older readers will not read v4 metadata.',
+slide({id:'next',wl:330,title:'What\'s new, and what\'s next',
+  sub:'Format v3 is in use today. Format v4 is being written into the spec now.',
+  cap:'v3 adds deletion vectors, row lineage, default values, new types (variant, geometry and geography, nanosecond timestamps) and table encryption keys. v4 restructures the metadata for faster, smaller commits: an adaptive metadata tree whose root can point at data files directly, relative file paths, column-oriented stats and table constraints. It also stops new equality deletes. v4 is still being finalized, and older readers will not read v4 metadata.',
   async play(A){
-    const v3=G(sv,0,0,0);rowlab(v3,40,50,'format v3: the current spec',{size:19});await A.fade(v3,1,250);
-    const F3=['deletion vectors','row lineage','default values','variant type','geometry / geography','nanosecond timestamps','table encryption'];
+    const v3=G(sv,0,0,0);rowlab(v3,40,50,'format v3: in use today',{size:19});await A.fade(v3,1,250);
+    const F3=['deletion vectors','row lineage','default values','variant type','geometry / geography','nanosecond timestamps','table encryption keys'];
     const p3=F3.map((s,i)=>pill(sv,[170,390,600,815,250,560,880][i],[120,120,120,120,190,190,190][i],'check',s,{size:15,h:40}));
     for(const p of p3) await A.pop(p,180);
-    const st=G(sv,0,0,0);txt(st,1150,150,'available',{size:16,w:900,fill:'#13795B'});txt(st,1150,176,'in current releases',{size:14,dim:1});await A.fade(st,1,250);
-    const v4=G(sv,0,0,0);rowlab(v4,40,400,'format v4: proposed, still in design',{size:19,fill:C.hl});await A.fade(v4,1,250);
-    const F4=['single-file commits','adaptive metadata tree','typed column stats','relative file paths'];
-    const p4=F4.map((s,i)=>{const p=pill(sv,[190,470,750,1010][i],460,null,s,{size:15,h:40});p.querySelector('rect').setAttribute('stroke-dasharray','6 6');return p;});
+    const v4=G(sv,0,0,0);rowlab(v4,40,375,'format v4: still being finalized',{size:19,fill:C.hl});await A.fade(v4,1,250);
+    const F4=['adaptive metadata tree','single-file commits','relative file paths','column-oriented stats','table constraints','no new equality deletes'];
+    const p4=F4.map((s,i)=>{const p=pill(sv,[200,480,740,260,520,800][i],[430,430,430,495,495,495][i],null,s,{size:15,h:40});p.querySelector('rect').setAttribute('stroke-dasharray','6 6');return p;});
     for(const p of p4) await A.pop(p,200);
-    const why=G(sv,0,0,0);txt(why,640,535,'aim: commits in seconds instead of minutes, which matters most for streaming',{size:16,w:800});await A.fade(why,1,300);
+    const why=G(sv,0,0,0);txt(why,640,558,'aim: commits in seconds instead of minutes, which matters most for streaming',{size:16,w:800});await A.fade(why,1,300);
   }});
 
 slide({id:'end',wl:380,berg:[1080,250,150],bergOp:.25,title:'Recap',
@@ -1128,7 +1127,7 @@ const ORDER=[
   pb.onclick=()=>setPause(!PAUSED);
   ['replay','auto','pause'].forEach(id=>{const e=document.getElementById(id);e.textContent=T(e.textContent);});
   const hint=document.querySelector('.ctl .hint');if(hint)hint.textContent=T(hint.textContent);
-  const lb=document.getElementById('lang');lb.textContent=LANG==='zh'?'EN':'中文';
+  const lb=document.getElementById('lang');if(!Object.keys(ZH).length)lb.style.display='none';lb.textContent=LANG==='zh'?'EN':'中文';
   const relabel=()=>{lb.textContent=LANG==='zh'?'EN':'中文';document.getElementById('replay').textContent=T('Replay');ab.textContent=T('Auto-play: '+(auto?'on':'off'));pb.textContent=T(PAUSED?'Resume':'Pause');if(hint)hint.textContent=T('Keys: ← → to move, P to pause, R to replay');groups.forEach(g=>{g.el.querySelector('b').textContent=T(g.name);});document.documentElement.lang=LANG==='zh'?'zh-CN':'en';};
   lb.onclick=()=>{LANG=LANG==='zh'?'en':'zh';try{localStorage.setItem('deck-lang',LANG);}catch(e){}relabel();go(cur,true);};
   ab.onclick=()=>{auto=!auto;ab.textContent=T('Auto-play: '+(auto?'on':'off'));if(auto&&window.__deck.done)go(cur+1);};

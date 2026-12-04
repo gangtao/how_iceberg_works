@@ -19,7 +19,7 @@ function seabed(p,y,n=8,o={}){const g=G(p,0,0,0);const w=o.w||132,gap=o.gap||10,
 /* ===== Basics ===== */
 slide({id:'cover',wl:360,berg:[640,175,260],title:'How Apache Iceberg Works',
   sub:'An open table format: how a pile of files in object storage becomes a reliable table.',
-  cap:'Like an iceberg, the part you see is small: a few kilobytes of metadata on top of terabytes of data files. The rest of the deck shows how that small top part runs the whole table. Press → to start.',
+  cap:'Like an iceberg, the part you see is small: a small amount of metadata on top of a huge mass of data files. The rest of the deck shows how that small top part runs the whole table. Press → to start.',
   async play(A){
     const lg=G(sv,0,0,0);ico(lg,'logo-iceberg',78,78,84);
     const t=G(sv,0,0,0);txt(t,138,62,'How Apache Iceberg Works',{a:'start',size:42,w:900});txt(t,140,106,'tables on object storage, one moving picture at a time',{a:'start',size:19,dim:1,w:700});
@@ -29,12 +29,12 @@ slide({id:'cover',wl:360,berg:[640,175,260],title:'How Apache Iceberg Works',
     for(const e of es) await A.pop(e,240);
     const ls=es.map((e,i)=>carr(sv,150+i*110+28,244,430,150,600,200,{dash:'3 9',sw:3,noarrow:1}));
     await all(...ls.map(l=>A.draw(l,500)));
-    const top=G(sv,0,0,0);txt(top,790,250,'metadata',{a:'start',size:22,w:900});txt(top,790,280,'kilobytes, above the water',{a:'start',size:16,dim:1});
+    const top=G(sv,0,0,0);txt(top,790,250,'metadata',{a:'start',size:22,w:900});txt(top,790,280,'small, above the water',{a:'start',size:16,dim:1});
     await A.fade(top,1,300);
     const tiles=[[560,430,'f1.parquet'],[700,430,'f2.parquet'],[630,492,'f3.parquet'],[770,492,'f4.parquet']].map(([x,y,s])=>ftile(sv,x,y,s,{w:130,h:40,size:13}));
     for(const f of tiles) A.pop(f,260);
     await A.wait(300);
-    const bot=G(sv,0,0,0);txt(bot,900,430,'data files',{a:'start',size:22,w:900});txt(bot,900,460,'terabytes, below the water',{a:'start',size:16,dim:1});
+    const bot=G(sv,0,0,0);txt(bot,900,430,'data files',{a:'start',size:22,w:900});txt(bot,900,460,'huge, below the water',{a:'start',size:16,dim:1});
     await A.fade(bot,1,300);
   }});
 
@@ -54,7 +54,7 @@ slide({id:'problem',wl:230,title:'The problem: a table that is just folders',
     await A.fade(cnt,1,250);
     const pr=[];
     for(let i=0;i<3;i++){const l=carr(sv,185,140,X[i]-120,190,X[i],276,{dash:'2 9',sw:3,c:'ice'});pr.push(l);await all(A.draw(l,380),A.count(n,i,i+1,380));}
-    const more=G(sv,0,0,0);txt(more,1060,182,'one per folder; big tables have thousands',{size:14,dim:1,w:700});
+    const more=G(sv,0,0,0);txt(more,1060,182,'one per folder (illustrative count)',{size:14,dim:1,w:700});
     await A.fade(more,1,250);await A.count(n,3,12000,1100);
     for(const l of pr) A.fade(l,0,300);
     // a writer adds three files, a reader sees two
@@ -110,7 +110,7 @@ slide({id:'layers',wl:200,berg:[640,78,180],bergOp:.25,title:'The layers, top to
     await A.fade(labs[4],1,200);
     for(let i=0;i<6;i++){const s=i<3?0:1;l=arr(sv,s?530:230,367,260+i*140,438,{sw:2.5,noarrow:1});A.draw(l,250);await A.pop(df[i],180);}
     const sz=G(sv,0,0,0);
-    const b1=pill(sz,880,150,'file-json','kilobytes',{size:15,h:36,show:1});
+    const b1=pill(sz,880,150,'file-json','kilobytes to megabytes',{size:15,h:36,show:1});
     const b2=pill(sz,1110,540,'database','gigabytes to petabytes',{size:15,h:36,show:1});
     await A.fade(sz,1,400);
   }});

@@ -43,12 +43,12 @@ slide({id:'mor',wl:230,title:'Deletes, way 2: merge-on-read',
     const l1=arr(sv,385,400,1030,410,{sw:3}),l2=arr(sv,815,340,1040,395,{c:'hl',sw:3}),l3=arr(sv,815,490,1040,428,{c:'vio',sw:3});
     await all(A.draw(l1,400),A.draw(l2,400),A.draw(l3,400));
     f.rows[6].setAttribute('fill',C.bad);f.rows[6].style.opacity=.5;
-    const sk=pill(sv,1080,525,'eye','row 42 skipped',{size:14,h:32});await A.pop(sk);
+    const sk=pill(sv,1080,525,'eye','id 42 skipped',{size:14,h:32});await A.pop(sk);
     await fillMeter(A,wm);await fillMeter(A,rm);
   }});
 
 slide({id:'dv',wl:230,title:'Deletes, way 3: deletion vectors (format v3)',
-  sub:'One compact bitmap per data file marks its deleted rows. All bitmaps live together in a Puffin file.',
+  sub:'One compact bitmap per data file marks its deleted rows. The bitmaps are stored in Puffin files.',
   cap:'Deletion vectors keep merge-on-read cheap to write and make it cheap to read: a reader loads one small bitmap per file instead of scanning delete files. In format v3 they replace position delete files.',
   async play(A){
     const v=pill(sv,200,80,'sparkles','format v3',{k:'hl',size:16});await A.pop(v);
