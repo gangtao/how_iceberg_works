@@ -1,4 +1,4 @@
-# Slide plan (about 31 slides, 8 sections)
+# Slide plan (about 36 slides, 9 sections)
 
 One concept per slide, each an animated diagram with few words. English first, with the 中文/EN switch like the harness deck. Numbers marked "illustrative" are examples, not benchmarks.
 
@@ -53,9 +53,17 @@ One concept per slide, each an animated diagram with few words. English first, w
 - Deletion vectors (format v3): one bitmap per data file, stored in a Puffin file.
 - Choosing: a simple chart of write cost vs read cost for the three.
 
-## 8 · Keeping it healthy, and recap (5)
+## 8 · Iceberg and streaming: the streamhouse (5)
 
-- Small files from streaming writes, and compaction: many small files → a few large ones, deletes merged in.
+- Two views of the same data: a stream (Kafka topic, ordered events, milliseconds) and a table (Iceberg, full history, SQL). The question is how to connect them.
+- Streaming into Iceberg: Flink or Kafka Connect writes Parquet continuously and commits once per checkpoint, so each checkpoint becomes a snapshot (exactly-once). Faster commits mean fresher data and more small files.
+- Topic as a table: Confluent Tableflow turns a topic into an Iceberg table (schema from Schema Registry, published about every 5 minutes, compaction built in, any engine reads it). Redpanda, Aiven and StreamNative do the same inside the broker; Aiven's "one copy, two views" keeps a single copy for both Kafka replay and Iceberg.
+- Changes and reading back: CDC upserts become merge-on-read deletes; Iceberg can itself be read as a stream, snapshot by snapshot (incremental reads).
+- The streamhouse: capture, transport, transform, govern and serve the current state of the business continuously, for apps and AI agents. Confluent's five parts (Stream, Connect, Process, Govern, Query) with Iceberg as the open table layer; the vendor-neutral Streamhouse Working Group (Aiven, Confluent, Redpanda, StreamNative, Ververica, Sept 2026).
+
+## 9 · Keeping it healthy, and recap (4)
+
+- Compaction: many small files (often from streaming) → a few large ones, deletes merged in.
 - Housekeeping: expire snapshots, remove orphan files, rewrite manifests.
 - What's new and next: v3 (variant type, row lineage, default values, deletion vectors) and the v4 proposals still in design (adaptive metadata tree, single-file commits). To be checked against the spec before building.
 - Recap: Iceberg = a tree of immutable metadata + one atomic pointer swap; logos; repo link.

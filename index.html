@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Apache Iceberg Works</title>
+<meta name="description" content="An animated slide deck explaining how the Apache Iceberg table format works: catalog, metadata, manifests, snapshots, commits, time travel, evolution and deletes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+SC:wght@500;700;900&display=swap">
+<style>
+:root{--bg1:#EEF6FC;--bg2:#D9EAF6;--ink:#123B5E;--mute:#5E7C96;--rule:#BFD6E8;--card:#FFFFFF;--a:#2C79B8;--hl:#FFB547;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:linear-gradient(180deg,var(--bg1),var(--bg2)) fixed;color:var(--ink);font-family:Nunito,"Noto Sans SC",system-ui,sans-serif}
+.wrap{max-width:1320px;margin:0 auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:10px}
+nav{display:flex;gap:6px;min-width:0}
+nav .grp{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px;border:0;background:none;padding:0;cursor:pointer;text-align:left;font:inherit;color:inherit}
+nav .grp b{font-size:clamp(11px,1.2vw,14px);font-weight:800;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav .grp.on b{color:var(--ink)}
+nav .dots{display:flex;gap:3px}
+nav .dots i{flex:1;height:6px;border-radius:3px;background:var(--rule);transition:background .3s}
+nav .dots i.seen{background:#8DB6D6}
+nav .dots i.on{background:var(--ink)}
+.stage{position:relative;background:var(--card);border-radius:22px;box-shadow:0 12px 30px rgba(11,42,72,.14);overflow:hidden}
+.head{padding:20px 30px 14px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.head .num{font:700 14px "JetBrains Mono",monospace;color:var(--mute)}
+.head h1{margin:0;font-size:clamp(22px,3vw,34px);font-weight:900;line-height:1.15}
+.head p{margin:0;flex-basis:100%;color:var(--mute);font-weight:700;font-size:clamp(13px,1.5vw,16px)}
+svg#sv text{font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
+svg#sv{display:block;width:100%;height:auto;background:#0B2A48}
+#sub:empty{display:none}
+.cap{padding:14px 30px 18px;font-size:clamp(14px,1.6vw,18px);font-weight:700;color:var(--ink);min-height:3.4em}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ctl button{border:0;background:var(--card);color:var(--ink);height:38px;min-width:42px;padding:0 14px;border-radius:12px;cursor:pointer;font:800 14px Nunito,"Noto Sans SC",sans-serif;box-shadow:0 2px 0 #BFD6E8}
+.ctl button.on{background:#FFB547;color:#3A2A00}
+.ctl button:active{transform:translateY(2px);box-shadow:0 1px 0 #BFD6E8}
+.ctl .sp{flex:1}
+.ctl .hint{font-size:13px;color:var(--mute);font-weight:700}
+button:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+@media (max-width:640px){.head{padding:14px 16px 0}.cap{padding:10px 16px 14px}.ctl .hint{display:none}nav .grp b{font-size:10px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav id="nav" aria-label="Sections"></nav>
+  <div class="stage">
+    <div class="head"><span class="num" id="num"></span><h1 id="ttl"></h1><p id="sub"></p></div>
+    <svg id="sv" viewBox="0 0 1280 600" role="img" aria-labelledby="ttl"></svg>
+    <div class="cap" id="cap"></div>
+  </div>
+  <div class="ctl">
+    <button id="prev" aria-label="Previous slide">&larr;</button>
+    <button id="replay">Replay</button>
+    <button id="pause" title="Pause the animation (P)">Pause</button>
+    <button id="next" aria-label="Next slide">&rarr;</button>
+    <button id="auto">Auto-play: off</button>
+    <button id="lang" title="Switch language">中文</button>
+    <span class="sp"></span>
+    <span class="hint">Keys: &larr; &rarr; to move, P to pause, R to replay</span>
+  </div>
+</div>
+<script>
+const ICONS={"alarm-clock": "<circle cx=\"12\" cy=\"13\" r=\"8\" /> <path d=\"M12 9v4l2 2\" /> <path d=\"M5 3 2 6\" /> <path d=\"m22 6-3-3\" /> <path d=\"M6.38 18.7 4 21\" /> <path d=\"M17.64 18.67 20 21\" />", "archive": "<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\" /> <path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\" /> <path d=\"M10 12h4\" />", "arrow-right": "<path d=\"M5 12h14\" /> <path d=\"m12 5 7 7-7 7\" />", "ban": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M4.929 4.929 19.07 19.071\" />", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" /> <path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\" />", "book-open": "<path d=\"M12 5v16\" /> <path d=\"M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z\" />", "bot": "<path d=\"M12 8V4H8\" /> <rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\" /> <path d=\"M2 14h2\" /> <path d=\"M20 14h2\" /> <path d=\"M15 13v2\" /> <path d=\"M9 13v2\" />", "box": "<path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\" /> <path d=\"m3.3 7 8.7 5 8.7-5\" /> <path d=\"M12 22V12\" />", "boxes": "<path d=\"M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z\" /> <path d=\"m7 16.5-4.74-2.85\" /> <path d=\"m7 16.5 5-3\" /> <path d=\"M7 16.5v5.17\" /> <path d=\"M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z\" /> <path d=\"m17 16.5-5-3\" /> <path d=\"m17 16.5 4.74-2.85\" /> <path d=\"M17 16.5v5.17\" /> <path d=\"M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z\" /> <path d=\"M12 8 7.26 5.15\" /> <path d=\"m12 8 4.74-2.85\" /> <path d=\"M12 13.5V8\" />", "brain": "<path d=\"M12 18V5\" /> <path d=\"M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4\" /> <path d=\"M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294\" /> <path d=\"M17.996 5.125a4 4 0 0 1 2.526 5.77\" /> <path d=\"M18 18a4 4 0 0 0 2-7.465\" /> <path d=\"M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517\" /> <path d=\"M6 18a4 4 0 0 1-2-7.465\" /> <path d=\"M6.004 5.125a4 4 0 0 0-2.526 5.77\" />", "calendar": "<path d=\"M8 2v3\" /> <path d=\"M16 2v3\" /> <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" /> <path d=\"M3 9h18\" />", "calendar-clock": "<path d=\"M16 2v3\" /> <path d=\"M17 15.5v1.7l1 .625\" /> <path d=\"M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935\" /> <path d=\"M3 9h9.873\" /> <path d=\"M8 2v3\" /> <circle cx=\"17\" cy=\"17\" r=\"5\" />", "camera": "<path d=\"M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z\" /> <circle cx=\"12\" cy=\"13\" r=\"3\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />", "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m16 9-5.5 5.5L8 12\" />", "circle-x": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m15 9-6 6\" /> <path d=\"m9 9 6 6\" />", "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 6v6l4 2\" />", "cloud": "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9\" />", "code": "<path d=\"m16 18 6-6-6-6\" /> <path d=\"m8 6-6 6 6 6\" />", "columns-3": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M9 3v18\" /> <path d=\"M15 3v18\" />", "cpu": "<path d=\"M12 20v2\" /> <path d=\"M12 2v2\" /> <path d=\"M17 20v2\" /> <path d=\"M17 2v2\" /> <path d=\"M2 12h2\" /> <path d=\"M2 17h2\" /> <path d=\"M2 7h2\" /> <path d=\"M20 12h2\" /> <path d=\"M20 17h2\" /> <path d=\"M20 7h2\" /> <path d=\"M7 20v2\" /> <path d=\"M7 2v2\" /> <rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\" /> <rect x=\"8\" y=\"8\" width=\"8\" height=\"8\" rx=\"1\" />", "database": "<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\" /> <path d=\"M3 5v14a9 3 0 0 0 18 0V5\" /> <path d=\"M3 12a9 3 0 0 0 18 0\" />", "eraser": "<path d=\"M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21\" /> <path d=\"m5.082 11.09 8.828 8.828\" />", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />", "file": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" />", "file-code": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M10 12.5 8 15l2 2.5\" /> <path d=\"m14 12.5 2 2.5-2 2.5\" />", "file-json": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1\" /> <path d=\"M14 18a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1 1 1 0 0 1-1-1v-1a1 1 0 0 0-1-1\" />", "file-minus": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M9 15h6\" />", "file-plus": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M9 15h6\" /> <path d=\"M12 18v-6\" />", "file-search": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <circle cx=\"11.5\" cy=\"14.5\" r=\"2.5\" /> <path d=\"M13.3 16.3 15 18\" />", "file-stack": "<path d=\"M11 21a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1\" /> <path d=\"M16 16a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1\" /> <path d=\"M21 6a2 2 0 0 0-.586-1.414l-2-2A2 2 0 0 0 17 2h-3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1z\" />", "file-text": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M10 9H8\" /> <path d=\"M16 13H8\" /> <path d=\"M16 17H8\" />", "file-x": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"m14.5 12.5-5 5\" /> <path d=\"m9.5 12.5 5 5\" />", "files": "<path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\" /> <path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z\" /> <path d=\"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\" />", "filter": "<path d=\"M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z\" />", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />", "folder-open": "<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\" />", "folder-tree": "<path d=\"M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z\" /> <path d=\"M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z\" /> <path d=\"M3 5a2 2 0 0 0 2 2h3\" /> <path d=\"M3 3v13a2 2 0 0 0 2 2h3\" />", "funnel": "<path d=\"M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z\" />", "gauge": "<path d=\"m12 14 4-4\" /> <path d=\"M3.34 19a10 10 0 1 1 17.32 0\" />", "git-branch": "<path d=\"M15 6a9 9 0 0 0-9 9V3\" /> <circle cx=\"18\" cy=\"6\" r=\"3\" /> <circle cx=\"6\" cy=\"18\" r=\"3\" />", "git-commit-horizontal": "<circle cx=\"12\" cy=\"12\" r=\"3\" /> <line x1=\"3\" x2=\"9\" y1=\"12\" y2=\"12\" /> <line x1=\"15\" x2=\"21\" y1=\"12\" y2=\"12\" />", "git-fork": "<circle cx=\"12\" cy=\"18\" r=\"3\" /> <circle cx=\"6\" cy=\"6\" r=\"3\" /> <circle cx=\"18\" cy=\"6\" r=\"3\" /> <path d=\"M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9\" /> <path d=\"M12 12v3\" />", "git-merge": "<circle cx=\"18\" cy=\"18\" r=\"3\" /> <circle cx=\"6\" cy=\"6\" r=\"3\" /> <path d=\"M6 21V9a9 9 0 0 0 9 9\" />", "globe": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\" /> <path d=\"M2 12h20\" />", "hard-drive": "<path d=\"M10 16h.01\" /> <path d=\"M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\" /> <path d=\"M21.946 12.013H2.054\" /> <path d=\"M6 16h.01\" />", "hash": "<line x1=\"4\" x2=\"20\" y1=\"9\" y2=\"9\" /> <line x1=\"4\" x2=\"20\" y1=\"15\" y2=\"15\" /> <line x1=\"10\" x2=\"8\" y1=\"3\" y2=\"21\" /> <line x1=\"16\" x2=\"14\" y1=\"3\" y2=\"21\" />", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" /> <path d=\"M12 7v5l4 2\" />", "key-round": "<path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\" /> <circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />", "layers": "<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\" /> <path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\" /> <path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\" />", "link": "<path d=\"m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13\" /> <path d=\"m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11\" /> <path d=\"m9 15 6-6\" />", "list": "<path d=\"M3 5h.01\" /> <path d=\"M3 12h.01\" /> <path d=\"M3 19h.01\" /> <path d=\"M8 5h13\" /> <path d=\"M8 12h13\" /> <path d=\"M8 19h13\" />", "list-checks": "<path d=\"M13 5h8\" /> <path d=\"M13 12h8\" /> <path d=\"M13 19h8\" /> <path d=\"m3 17 2 2 4-4\" /> <path d=\"m3 7 2 2 4-4\" />", "list-tree": "<path d=\"M8 5h13\" /> <path d=\"M13 12h8\" /> <path d=\"M13 19h8\" /> <path d=\"M3 10a2 2 0 0 0 2 2h3\" /> <path d=\"M3 5v12a2 2 0 0 0 2 2h3\" />", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\" /> <path d=\"M7 11V7a5 5 0 0 1 10 0v4\" />", "lock-open": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\" /> <path d=\"M7 11V7a5 5 0 0 1 9.9-1\" />", "map-pin": "<path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\" /> <circle cx=\"12\" cy=\"10\" r=\"3\" />", "merge": "<path d=\"m8 6 4-4 4 4\" /> <path d=\"M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22\" /> <path d=\"m20 22-5-5\" />", "minus": "<path d=\"M5 12h14\" />", "network": "<rect x=\"16\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\" /> <rect x=\"2\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\" /> <rect x=\"9\" y=\"2\" width=\"6\" height=\"6\" rx=\"1\" /> <path d=\"M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3\" /> <path d=\"M12 12V8\" />", "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\" /> <path d=\"M12 22V12\" /> <polyline points=\"3.29 7 12 12 20.71 7\" /> <path d=\"m7.5 4.27 9 5.15\" />", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /> <path d=\"m15 5 4 4\" />", "pen-line": "<path d=\"M13 21h8\" /> <path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" />", "play": "<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\" />", "plus": "<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />", "pointer": "<path d=\"M22 14a8 8 0 0 1-8 8\" /> <path d=\"M18 11v-1a2 2 0 0 0-2-2 2 2 0 0 0-2 2\" /> <path d=\"M14 10V9a2 2 0 0 0-2-2 2 2 0 0 0-2 2v1\" /> <path d=\"M10 9.5V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v10\" /> <path d=\"M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />", "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" /> <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" /> <path d=\"M8 16H3v5\" />", "rotate-ccw": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" />", "rows-3": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M21 9H3\" /> <path d=\"M21 15H3\" />", "scan-search": "<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" /> <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" /> <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" /> <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" /> <path d=\"m16 16-1.9-1.9\" />", "scissors": "<circle cx=\"6\" cy=\"6\" r=\"3\" /> <path d=\"M8.12 8.12 12 12\" /> <path d=\"M20 4 8.12 15.88\" /> <circle cx=\"6\" cy=\"18\" r=\"3\" /> <path d=\"M14.8 14.8 20 20\" />", "search": "<path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" />", "server": "<rect width=\"20\" height=\"8\" x=\"2\" y=\"2\" rx=\"2\" ry=\"2\" /> <rect width=\"20\" height=\"8\" x=\"2\" y=\"14\" rx=\"2\" ry=\"2\" /> <line x1=\"6\" x2=\"6.01\" y1=\"6\" y2=\"6\" /> <line x1=\"6\" x2=\"6.01\" y1=\"18\" y2=\"18\" />", "shield": "<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" />", "sparkles": "<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" /> <path d=\"M20 2v4\" /> <path d=\"M22 4h-4\" /> <circle cx=\"4\" cy=\"20\" r=\"2\" />", "split": "<path d=\"M16 3h5v5\" /> <path d=\"M8 3H3v5\" /> <path d=\"M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3\" /> <path d=\"m15 9 6-6\" />", "square-pen": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\" /> <path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\" />", "table": "<path d=\"M12 3v18\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M3 15h18\" />", "table-2": "<path d=\"M3 9h18\" /> <path d=\"M9 3v18\" /> <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />", "tag": "<path d=\"M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z\" /> <circle cx=\"7.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />", "tags": "<path d=\"M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z\" /> <path d=\"M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193\" /> <circle cx=\"10.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\" />", "timer": "<line x1=\"10\" x2=\"14\" y1=\"2\" y2=\"2\" /> <line x1=\"12\" x2=\"15\" y1=\"14\" y2=\"11\" /> <circle cx=\"12\" cy=\"14\" r=\"8\" />", "trash-2": "<path d=\"M10 11v6\" /> <path d=\"M14 11v6\" /> <path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" /> <path d=\"M3 6h18\" /> <path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" />", "triangle-alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\" /> <path d=\"M12 9v4\" /> <path d=\"M12 17h.01\" />", "undo-2": "<path d=\"M9 14 4 9l5-5\" /> <path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11\" />", "user": "<path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\" /> <circle cx=\"12\" cy=\"7\" r=\"4\" />", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /> <path d=\"M16 3.128a4 4 0 0 1 0 7.744\" /> <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /> <circle cx=\"9\" cy=\"7\" r=\"4\" />", "workflow": "<rect width=\"8\" height=\"8\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M7 11v4a2 2 0 0 0 2 2h4\" /> <rect width=\"8\" height=\"8\" x=\"13\" y=\"13\" rx=\"2\" />", "wrench": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z\" />", "x": "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />", "zap": "<path d=\"M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z\" />", "combine": "<path d=\"M14 3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1\" /> <path d=\"M19 3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1\" /> <path d=\"m7 15 3 3\" /> <path d=\"m7 21 3-3H5a2 2 0 0 1-2-2v-2\" /> <rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\" /> <rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\" />", "shrink": "<path d=\"m15 15 6 6m-6-6v4.8m0-4.8h4.8\" /> <path d=\"M9 19.8V15m0 0H4.2M9 15l-6 6\" /> <path d=\"M15 4.2V9m0 0h4.8M15 9l6-6\" /> <path d=\"M9 4.2V9m0 0H4.2M9 9 3 3\" />", "expand": "<path d=\"m15 15 6 6\" /> <path d=\"m15 9 6-6\" /> <path d=\"M21 16v5h-5\" /> <path d=\"M21 8V3h-5\" /> <path d=\"M3 16v5h5\" /> <path d=\"m3 21 6-6\" /> <path d=\"M3 8V3h5\" /> <path d=\"M9 9 3 3\" />", "milestone": "<path d=\"M12 13v8\" /> <path d=\"M12 3v3\" /> <path d=\"M18.172 6a2 2 0 0 1 1.414.586l2.06 2.06a1.207 1.207 0 0 1 0 1.708l-2.06 2.06a2 2 0 0 1-1.414.586H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z\" />", "signpost": "<path d=\"M12 13v8\" /> <path d=\"M12 3v3\" /> <path d=\"M2.354 10.354a1.207 1.207 0 0 1 0-1.708l2.06-2.06A2 2 0 0 1 5.828 6h12.344a2 2 0 0 1 1.414.586l2.06 2.06a1.207 1.207 0 0 1 0 1.708l-2.06 2.06a2 2 0 0 1-1.414.586H5.828a2 2 0 0 1-1.414-.586z\" />", "text-cursor-input": "<path d=\"M12 20h-1a2 2 0 0 1-2-2 2 2 0 0 1-2 2H6\" /> <path d=\"M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7\" /> <path d=\"M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1\" /> <path d=\"M6 4h1a2 2 0 0 1 2 2 2 2 0 0 1 2-2h1\" /> <path d=\"M9 6v12\" />", "type": "<path d=\"M12 4v16\" /> <path d=\"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2\" /> <path d=\"M9 20h6\" />", "binary": "<rect x=\"14\" y=\"14\" width=\"4\" height=\"6\" rx=\"2\" /> <rect x=\"6\" y=\"4\" width=\"4\" height=\"6\" rx=\"2\" /> <path d=\"M6 20h4\" /> <path d=\"M14 10h4\" /> <path d=\"M6 14h2v6\" /> <path d=\"M14 4h2v6\" />", "grid-3x3": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M3 15h18\" /> <path d=\"M9 3v18\" /> <path d=\"M15 3v18\" />", "sigma": "<path d=\"M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2\" />", "bookmark": "<path d=\"M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z\" />", "flag": "<path d=\"M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528\" />", "hourglass": "<path d=\"M5 22h14\" /> <path d=\"M5 2h14\" /> <path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\" /> <path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\" />", "plug": "<path d=\"M12 22v-5\" /> <path d=\"M15 8V2\" /> <path d=\"M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z\" /> <path d=\"M9 8V2\" />", "logo-confluent": "<image href=\"data:image/png;base64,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\" x=\"0\" y=\"0\" width=\"24\" height=\"24\" preserveAspectRatio=\"xMidYMid meet\"/>", "logo-flink": "<image href=\"data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjRTY1MjZGIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+QXBhY2hlIEZsaW5rPC90aXRsZT48cGF0aCBkPSJNMy4xOTIgMTMuMjM2Yy4wMjguMDM1LjA2NC4wNjkuMDk4LjEwMWwuMDI0LjAyMi4wMDguMDA0YS43MzYuNzM2IDAgMCAwIC4xNzkuMDY1IDguMTE3IDguMTE3IDAgMCAxLS4xMzgtMS43NThjLjAyNy0uNzk3LjE3OC0xLjQ3LjQ2Mi0yLjA1OWE4LjAyIDguMDIgMCAwIDEgLjMxNS0uNTE5cy0uMTc2IDEuMjAyLS4yMDIgMS42NzNhNy4xMDQgNy4xMDQgMCAwIDAgLjE2IDEuODY4bC4wNzItLjA1Yy0uMDQzLS4zODktLjA0Mi0uOC4wMDQtMS4yMmE2Ljk4NyA2Ljk4NyAwIDAgMSAuNDE5LTEuNzIxIDkuMjY2IDkuMjY2IDAgMCAxIC45NzMtMS44OTJjLTEuOTg1LjIwOS0yLjQxOCAyLjEtMi40MTggMi4xcy4wMTctLjM0Ny4wMjQtLjQzNGMuMDU3LS42NDkuMTIzLS45NjEuMjA1LTEuMjg3LS4xMy4yMzgtLjIxMi40ODgtLjI3MS42ODgtLjEzOS40Ny0uMjE2Ljk0OS0uMjczIDEuMzU2YTkuMDIyIDkuMDIyIDAgMCAwLS4wOTYgMS4yODljLjAwMi4zOC4wMjQuODI4LjE3NiAxLjI2My4wNzMuMjA1LjE2NC4zNzMuMjc5LjUxMXptMS40NC0uNzM3Yy4xNzktLjExMy4zODUtLjIuNjI2LS4yNjguNDI1LS4xMTkuODg5LS4yMzkgMS40NjEtLjM3OWwuMTktLjA0NmMuNDc4LS4xMTYuOTc0LS4yMzcgMS40MzktLjQxNS4yODMtLjEwOC41NTItLjI1LjgyNC0uNDM2LjM4LS4yNi43MjEtLjU3OSAxLjAxMi0uOTUxLjE1NC0uMTk2LjIzMi0uMzQ5LjMwOS0uNjA1bC4xMTQtLjM3OHMuNDY0LjUxOS0uMDA0IDEuNDM2Yy4yOTctLjEwNy41ODItLjQxMy43OTgtLjc4OC4xODEtLjMxNS40OTEtMS40NTEuNDkxLTEuNDUxcy41NjkuODc1LS4xMDUgMi4wMTFhMS41OSAxLjU5IDAgMCAwIC4zNTYtLjIyN2MyLjUwNy0yLjQ5LjM0OS0zLjg5OS0uMTAzLTQuMjM2YTQuMTQxIDQuMTQxIDAgMCAwLS45ODItLjUyNUwxMSA1LjIxOGMtLjAzLS4wMTMtLjA0Ny0uMDMzLS4wNTUtLjA0MmwtLjMyMS0uMzUuNTYzLjE1NWMuMDc5LjAyMS4xNTQuMDQyLjIyOC4wNjQuNjE0LjE4MiAxLjA4Mi40IDEuNDcyLjY4Ni40NDUuMzI1IDIuMTQyIDEuNzUxLjM0OCAzLjgzNy41NTYtLjE5MSAxLjYwNi0uNzcyIDEuOTYyLTEuMjcyIDEuNzEzLTIuNDA1LS4yNTQtMy44MDgtLjE3LTMuODA4LjAxOSAwIC4wNDQuMDAyLjA5OS4wMWEuNDQuNDQgMCAwIDAgLjA2OS4wMDZjLjAzNiAwIC4wOTctLjAwNi4xMDktLjA0MS4wMTUtLjA0Mi0uMDE0LS4xMjItLjA3My0uMTY4LS4xNTQtLjExNy0uMzIxLS4yMDItLjUzMy0uMTY5QzEyLjkyNiA0LjQgMTIuMyAzLjg1IDEyLjMgMy44NXMyLjQ4Mi4xMjkgMi41NjItLjI4YTQuOTIgNC45MiAwIDAgMC0xLjIyNS0uOTEyIDYuNjk3IDYuNjk3IDAgMCAwLTIuMjI4LS43NDNjLTEuMjA3LS4xNzktMi4xMy4wNTMtMi4xMy4wNTMuMDk2LS4xMjEuNTc0LS42NjcgMi41NTYtLjUxMS44MDIuMDYzIDEuNTY0LjMxNiAyLjI3LjY2OS4xODIuMDkxLjI5LS4xMjUuMjkzLS4yMjMuMDA0LS4xMTQuMjAxLjM3OS4yMDMuNDA1LjAxOS0uMDQ5LjA5Ni0uMzA4LjExMi0uMzA4LjA0NyAwIC4yNC42MDMuMjQuNjAzLjAwMi0uMDI0LjI1Ny0uMjg2LjI1Ny0uMjg2LjA3Ni4zNDMuMDY2LjUxNC4wNDcuNTYyLjAwMi0uMDA5LjI2Ny0uMTcyLjI2Ny0uMTcycy4xNTIuNjM4LjQxMi44OTFjLjA4NC4wODIuMjM4LjI5Ni4zMjguNTI3LjE5LS4xMzMuNDIxLS43OTkuNDIxLS43OTlzLjExOS4zNTMuMDE5Ljk4OGMuMDA3LS4wMDguMzAxLS4yMTkuMzAxLS4yMTlzLjA0Mi40NDktLjE1IDEuMDA4YS41NzIuNTcyIDAgMCAwLS4wMjIuMDk1Yy4xNjItLjA5MS40MDQtLjM4OC40MDQtLjM4OGwtLjA0Mi4xODhjLS4wNDguMjE0LS4xMzcuNjI5LS4zMjcuOTUzYTIuNTQ5IDIuNTQ5IDAgMCAwLS4yOS42ODZjLjA0OS0uMDQ1LjA5OS0uMDg1LjE1Mi0uMTIuMS0uMDY1LjE5OS0uMTE3LjI5My0uMTUxbC4yMzItLjA4NWMuMzkyLS4xNDIuNzg4LS4zMDkgMS4xNzMtLjQ3OS44MTItLjM1OS42MzEtLjg2LjYzMS0uODYtLjIwOS40MDgtLjk2Ni44MTYtLjk2Ni44MTZzLjk4LS44NzguNTYyLTEuOTA1Yy0uMTE1LjI3LS4yMjQuNTM4LS4zMjcuNzkyLS4xNDQuMzUzLS4zMTQuNzI2LS41OSAxLjA1NS0uMTQxLjE2OC0uMjg2LjI5LS40NDYuMzczYS42ODYuNjg2IDAgMCAxLS4xMTUuMDQ4bC0uMDQzLjAxNnMuMTcyLS4yODMuMTg0LTEuMDYzYy4wMDQtLjI4Mi4wMTItLjU3MS4wMTItLjgyNnYtLjA1NGMwLS4xMzItLjAwMy0uMjYzLS4wMDItLjM5NS4wMDUtLjU1OC4wMTUtLjk4Mi4xMzItMS4zNzMtLjAxMi0uMDIyLS4wMDUtLjA0NS0uMDE4LS4wNjgtLjAyNy0uMDQ2LS4wNDctLjA5OS0uMDcxLS4xNTctLjAzNi0uMDg5LS4wNjYtLjE3OC0uMTAxLS4yNzUtLjEyNy0uMzYtLjMwOC0uNTM4LS4zNjUtLjU4OC0uMDM4LjExNS0uMjcxLjU5MS0uMjcxLjU5MXMuMDAxLS4zNjUtLjAwMS0uMzkzYy0uMDY3LS41MTEtMS4zMy0uOTcyLTEuMzU2LS45ODhsLjA2Ny40MDFzLS4zODItLjAyOC0uNTQ1LS4yODRjLS4wMzQtLjA1Mi0uMDg0LS4wOS0uMTMtLjEyNWwuMDkuMzA2LjA5My4yMTRzLS4yOTYtLjAyNC0uNDM1LS4yNjljLS4wMzMtLjA1Ny0uMDc1LS4xMjEtLjExMi0uMTg5YS43NDYuNzQ2IDAgMCAwLS41NzQtLjM5NiA4LjM5MyA4LjM5MyAwIDAgMC0uNjAxLS4wNjIgMS4zMDEgMS4zMDEgMCAwIDEtLjQ3OS0uMTFMMTIuNTczIDBsLjA0Ni4wODdjLjAxNS4wMjkuMDI1LjA1OC4wNC4wOTVsLjAwOC4wMjIuMDMyLjA3OC4wNDguMTcycy0uMzUzLS4wMTQtLjc2NS0uMjk5Yy0uMDg5LS4wNjItLjIwMS0uMDYyLS4zMjUtLjA3MkwxMS42MjIuMDhhNC4xOTIgNC4xOTIgMCAwIDAtLjMzMi0uMDE0IDMuMDk3IDMuMDk3IDAgMCAwLS45NzQuMTQ5Yy4wMzUtLjAwMi4wNzEtLjAwMy4xMDYtLjAwM2wuMDY3LjAwMWMuNjc3LjAxMi44ODcuNDEzLjg4Ny40MTNzLS42MDYgMC0uNzg1LjAyM2MtLjIwOS4wMjctLjQyLjA1Mi0uNjE2LjEwNmE1LjEwMiA1LjEwMiAwIDAgMC0xLjYyMi43OTZjLS4xMjQuMDg4LS4yNTMuMTctLjM4OS4yNTYtLjIzLjE0Ny0uNDI0LjM0MS0uNTc2LjU3N2EuMzU3LjM1NyAwIDAgMC0uMDM0LjA2OGMtLjAxNC4wMzYtLjAwOC4wMzkuMDE1LjA1MWEuNzguNzggMCAwIDAgLjE2OC4wNjEgMi4zNTMgMi4zNTMgMCAwIDEgMS43ODYgMi4wMDVsLjAxNS4xMjNjLjAzNS4zMDcuMDcyLjYyMy4wNTYuOTQ0YTMuNDEzIDMuNDEzIDAgMCAxLS45MDEgMi4xOTFjLS41OS42NDYtMS4zMjMuNjktMS4zMTYuNjg1LjQzNS0uNDA2LjcyMi0uOTUuODc2LTEuNjZhMS4zOTUgMS4zOTUgMCAwIDAtLjA4NC0uODI4Ljg2OC44NjggMCAwIDAtLjAxNi4wNDdjLS4wOTcuMjc2LS4yMi41OTQtLjQ0Ny44NTctLjEzMi4xNS0uMzEyLjMyMi0uNTIxLjUyMS0uOTExLjg2Ny0yLjQzNSAyLjMxNy0yLjQwOSA0LjYyMyAwIC4xMzUuMDI3LjMuMDU2LjQyN3ptMTMuOTY3LTUuODM2Yy0uMTEzLjA5OC0uMjI2LjE5Ni0uMzQxLjI5Mi0uMjA1LjE3MS0uMzUxLjI4LS42NjYuMzk0LS4yNzYuMDk5LS40ODgtLjEyNC0uNDg4LS4xMjRhMS4zIDEuMyAwIDAgMCAuNDQ3LS4zODkgNy45NjggNy45NjggMCAwIDAtMS4xNTQuNzEgMi40MSAyLjQxIDAgMCAwLS4zODkuMzUzYy0uMTI0LjE1Ni0uMjA1LjMxOC0uMjA1LjQ4NHYuMDAyYzAtLjAwMy4wNDQtLjAwNS4wNTMtLjAwN2E2LjEyMiA2LjEyMiAwIDAgMCAxLjIyNi0uNDkgMTYuMDA2IDE2LjAwNiAwIDAgMCAxLjc1Ny0xLjA3NC4zMzQuMzM0IDAgMCAxIC4wOTUtLjA0OGwuMzcxLS4xMDYtLjIyOC4zMTRhLjI4OC4yODggMCAwIDEtLjAyNy4wMzRjLS43NDUuNzQxLTEuNTE3IDEuMjcyLTIuMzYgMS42MjJhNC43MzQgNC43MzQgMCAwIDEtLjQ5Mi4xNzQgOS4yMDEgOS4yMDEgMCAwIDAgMS41MTMtLjUyNWMuNTM3LS4yNDQuOTEzLS40ODMgMS4yMi0uNzcyLjQ3NS0uNDUuODE0LS45ODEgMS4wMDktMS41NzZhLjczMi43MzIgMCAwIDAgLjAyNC0uMWwtLjExMS4wMzNjLS4xMjcuMDM3LS4yNTguMDc0LS4zNzMuMTNhMi4zNjcgMi4zNjcgMCAwIDAtLjQyNy4yODZjLS4xNTguMTI3LS4zMjEuMjY5LS40NTQuMzgzek0xLjU3OCAxNC45ODdjLjEyOC4yMDUuMjY4LjQwNy40MDMuNjAybC4wMjEuMDMxYy0uMzUxLTEuMjM2LjIyMy0xLjk4Mi4yMjMtMS45ODJsLjE0Mi4zOTFjLjAzNi4xMDEuMDkxLjE5OS4xNjcuMzAyLjE0Ny0uMjc1LjMyNi0uNTM4LjUzNC0uNzg0YTEuNDM4IDEuNDM4IDAgMCAxLS40NzItLjQxNWMtLjItLjI2NC0uMzMyLS41ODEtLjQxNS0uOTk2YTUuNTA3IDUuNTA3IDAgMCAxLS4wNjktMS41NjJjLjAxNS0uMTc0LjAzNi0uMzQ4LjA1OS0uNTI1YTguMzc3IDguMzc3IDAgMCAwLTEuNjI2IDIuNzE2LjA0Ni4wNDYgMCAwIDAgLjAwMy4wMjEgOS40MzggOS40MzggMCAwIDAgMS4wMyAyLjIwMXpNMTguMjIxIDMuMzUzYTUuMDQ1IDUuMDQ1IDAgMCAxIC4zNjYtMS45MzNsLjAxOC0uMDQxYS45NC45NCAwIDAgMC0uMjQ2LjI1MmMtLjE2OC4yNDItLjI5MS41My0uMzk3LjkzMi0uMTgyLjY4Ny0uMjkgMS40MjctLjMzNyAyLjMwOC4xOTItLjIwNS41MDctLjY1Ny41NzItMS4yMTUuMDExLS4wOTQuMDI0LS4xOTkuMDI0LS4zMDN6bTMuMzY4IDE5LjAxMmMtLjM5Ni0uMDY1LTEuMjM0LS4zNi0xLjQ2OC0uOTQ1LS4yODguNzA3LjMwNiAxLjIyMS43NSAxLjQ1MS4wNzcuMDQuMS4wNS4xODEuMDgyLjA4NC4wMzctLjE2NS40OTQuMDQ1LjcwNC4yMS4yMS40MDkuMTQ4LjQ4Ny4xNDggMCAwIC4zNjEuMzM1LjU2Ny4xMTEuMDUzLS4wNTguMDk4LS4yNjIuMDI5LS4zODUtLjA4Ni0uMTUyLS4yOTUtLjEyNC0uMzE1LS4xMjQtLjQxLjAwNS0uMzczLS4xODgtLjMxMS0uMjcuMDQ1LS4wNTkuMTMyLS4wNTUuMjA1LS4wNTUuMDE3IDAgLjAzNC4wMDEuMDUzLjAwNC4wOTQuMDExLjE4NC4wMTYuMjY4LjAxNi4zMzUgMCAuNzI2LS4wMzUuOTg1LS4xNzkuMTg2LS4xMDQuNDkxLS40NTYuNDc1LS42OTItLjAxNy4wMDYtLjgyNS4zMTktMS45NTEuMTM0em0yLjMyNC03Ljc4NWMtLjAzOC0uMDk3LS4wODUtLjE5Ni0uMTI2LS4yODNsLS4wNi0uMTI2Yy0uMDIxLS4wNDctLjA0NC0uMDkzLS4wNjYtLjEzOS0uMDU1LS4xMTEtLjExMi0uMjI2LS4xNTEtLjM1LS4wMzQtLjEwNi0uMDQzLS4yMTYtLjA1Mi0uMzJhMy4zMTIgMy4zMTIgMCAwIDAtMS44ODYtMi43MTYgMS4yNSAxLjI1IDAgMCAxLS4yMTUuNDE3Yy0uMDkuMTItLjE0NC4xMzgtLjI2Mi4xMzgtLjE1NyAwLS4xOC0uMTgtLjEzMy0uMjY1YTEuNDUgMS40NSAwIDAgMCAuMTk2LS41NDNjLjAzMy0uMzc3LS4xNzctLjc4Ni0uNDM1LTEuMDY4LS4yMzktLjI2MS0uNjQ5LS41NjQtLjk3OS0uNjYzLS4wNzkuMzA3LjAxNy44MTIuMTI0IDEuMTA5LjEzMi4zNi41NDQgMS4wNjkuNDQ1IDEuNDk5IDAgMC0uMDI5LjI3NS0uMzA0LjQ0OC0uMTUzLjA5Ni0uMjE1LjA1My0uMjE1LjA1My4yOTQtLjYyNy4yOTctLjg5MS0uMDI4LTEuNDg1LS4yNDUtLjQ0Ny0uMzU4LS44OTktLjI3LTEuMzk4LjAwMy0uMDIuMDEtLjA0LjAxNC0uMDZhMi4yMjIgMi4yMjIgMCAwIDEtLjA4OC4xOTljLS4yNS40MzktLjQ4Ni42NjctLjYyOCAxLjEyMS0uMTQ5LjUwOC4wMSAxLjA1OS4zMjUgMS41OThhMS4yMzcgMS4yMzcgMCAwIDEtLjU1My0uODA0IDQuMzIzIDQuMzIzIDAgMCAwLTEuMzM0IDEuMTY2Yy0uMDguMTA0LS4xNzUuMTkxLS4yNTkuMjY4YTQuOTIgNC45MiAwIDAgMS0xLjk3OCAxLjA5OWMtLjQ5My4xNDUtMS4wMDEuMjY3LTEuNTAyLjM4OGwtLjEzMS4wMzFjLS42ODMuMTY1LTEuNDA5LjM1MS0yLjA5Ny42NTctLjc5Mi4zNTItMS40Mi43NTctMS45MTggMS4yMzlhNC40MTIgNC40MTIgMCAwIDAtMS4zMjYgMi41OTNjLS4xMTQuNzgxLS4wNTUgMS41OTUuMTggMi40OS4wMDguMDMyLTEuMDMtLjk0MS0uNDk0LTMuNzQxYTYuMzIyIDYuMzIyIDAgMCAwLS4yMzYtLjAwN2wtLjA2Ny4wMDFjLTEuOTMzLjA1OC0yLjczNyAxLjEyMy0yLjczNyAxLjEyM3MuMTI2LTEuMTgyIDEuOTg3LTEuNTc5Yy4xNC0uMDMgMS4zMTItLjI5MyAxLjM1Mi0uMzA2LjE1NC0uMzE0LjM0MS0uNjEyLjU1Ny0uODg5bC0uMTY2LjAyNmMtLjMxOS4wNS0uNjQ4LjEtLjk3NS4xNDNsLS4yNTIuMDNjLS41NzcuMDc0LTEuMTc0LjE0OS0xLjc0LjMxNi0uNTk0LjE3NC0xLjA1OS40MjYtMS40MjIuNzY4LS4zODkuMzY2LS42NjguODM5LS44NTIgMS40NDJsLS4wMjMuMDg2Yy0uMDEzLjA1LS4wMjYuMTAxLS4wNDUuMTUxLS4wMi4wNTItLjAyNC4xMS4wMTguMjIuMzQ4LjkyMy45NDUgMS43MjMgMS43NzQgMi4zNzZhNy41ODcgNy41ODcgMCAwIDAgMi4xNDYgMS4xOGMuMDI2LjAwOS4wNy4wMjQuMTA5LjA2NGwuMzQ4LjMzNy0uNTQ0LS4xM2MtLjA2NC0uMDE1LS4xMjctLjAyOS0uMTkxLS4wNDctMS4xMTQtLjMwNi0yLjA4NS0uODIxLTIuODg1LTEuNTMyLS4yNzMtLjA5OS0xLjY2OC0uNzk0LTIuMjYtMS45MzZsLS4wOTktLjE5cy43NTcuNzQ2IDEuMjg4Ljg1NWE1LjU5IDUuNTkgMCAwIDEtLjU2NC0xLjIyLjI4My4yODMgMCAwIDAtLjA0OS0uMDg3QzEuMjczIDE3LjE5Ni42MjQgMTYuMDU0LjE5NiAxNC44MzRhNC43MDggNC43MDggMCAwIDEtLjA4NS0uMjYyYy0uMDQzLjM1NS0uMDY0LjcxLS4wNjQgMS4wNTcgMCAuMTEuOTU1IDIuNjQ3Ljk1NSAyLjY0N3MtLjQyLS40NjctLjc2OC0xLjA1OWMwIDAtLjA2MS0uMTk5LS4wNjktLjIxMi4xNDkuODk3LjQzOSAxLjc0Ljg2MyAyLjUyMSAxLjE2NyAyLjE0NyAyLjk1NiAzLjU1NCA1LjQ3IDQuMjEyYTcuNzMgNy43MyAwIDAgMCAxLjk1NS4yNTVsNy44NTUuMDA3Yy4zNjkgMCAuNjUyLS4wMjIuOTE1LS4wN2wuMDQxLS4wMDdhMS40NyAxLjQ3IDAgMCAxIC4yODEtLjAzNGMuMTA2LjAwMS4yMTkuMDE0LjM0NS4wNDRsLjA2Mi4wMTVjLjExNi4wMjYuMjI0LjA1Mi4zMzEuMDUyIDEuMzIuMDEgMS4xMzctLjc4NSAxLjEzNy0uNzg1LS4wNTUtLjIwNy0uMjk1LS4zNTEtLjU1Ny0uNDEzYTEuMjA0IDEuMjA0IDAgMCAwLS4yOC0uMDMzYy0uMTc5IDAtLjM2Ny4wNDEtLjU1OS4xMmwtLjI4OC4xMjMtLjE3Mi4wNzVhMS4zMTcgMS4zMTcgMCAwIDEtLjA5OC4wMzguNTQuNTQgMCAwIDEtLjE3LjAzNmMtLjE5OSAwLS4yMDgtLjE5NS0uMjEzLS4zMTJhLjQ2LjQ2IDAgMCAxIC4xNjktLjM3M2MuMDkzLS4wNzkuMTk0LS4xNTYuMzAyLS4yMjguMTk1LS4xMzIuMzk2LS4yNjguNTUxLS40NDZhMS40OSAxLjQ5IDAgMCAwIC4zNjEtLjY5OS44MjUuODI1IDAgMCAwLS4wNDQtLjQ2OWMtLjAxNC0uMDM1LS4wMjctLjA0Mi0uMDQtLjA0NmE5LjAzNyA5LjAzNyAwIDAgMC0uMzY4LS4xMTJjLS40ODgtLjEzNy0uODQ3LS4zNDItMS4xMjctLjY0M2EyLjgwMyAyLjgwMyAwIDAgMS0uNDM5LS42NzEgNS43ODMgNS43ODMgMCAwIDEtLjQxNi0xLjA5NmMtLjE1OS0uNjAxLS41MzYtMS4wODMtMS4xNS0xLjQ3MmEzLjUzNiAzLjUzNiAwIDAgMC0xLjU1Ny0uNTI0Yy0uMTM3LS4wMTUtLjI3Ni0uMDIxLS40MjMtLjAyOC0uMDM3LS4wMDItLjEyMi0uMDEzLS4yMDgtLjAyNC0uMDc3LS4wMS0uMTUzLS4wMjEtLjE4OC0uMDIybC0uMjEtLjAxM3MuMDU0LS4wNzYuNDg5LS4yNDJjLjA4Mi0uMDMxLjE2Ny0uMDM5LjI1LS4wNTQuMjAxLS4wMzUuNC0uMDUzLjU5LS4wNTMuNDU4IDAgLjg5MS4xMDYgMS4yODguMzE0LjQ5NC4yNi44ODguNjU2IDEuMjA2IDEuMjExLjE3My4zMDIuMzA5LjYyNi40MTYuOTkyLjAyMS4wNy4wMzguMTQuMDU4LjIxNi4wMzUuMTM0LjA3MS4yNzEuMTIyLjM5Ni4zMDcuNzU2Ljg3NiAxLjE5OCAxLjY5IDEuMzE1LjIxNi4wMzEuNDI2LjA0Ni42MjYuMDQ2YTMuNDggMy40OCAwIDAgMCAxLjA3Ny0uMTY1Yy40NTUtLjE0OS44MDMtLjM4MiAxLjA2Mi0uNzEyYTEuNDIgMS40MiAwIDAgMCAuMjU1LS40OTRsLjAzNS0uMTIxLjIwMy4wNDhjLjA0My4wMTEuMDg2LjAyMS4xMy4wM2EuNDgzLjQ4MyAwIDAgMCAuMDk0LjAwOWMuMDkyIDAgLjE4Ni0uMDIyLjI4OC0uMDQ0bC4wMTctLjAwNGMuMDc2LS4wMTcuMTUtLjAyLjIyMi0uMDIzbC4wNjEtLjAwM2MuMDcyIDAgLjEzMi4wNDguMTU5LjA5My4wMzEuMDUzLjA4MS4wODMuMTc1LjEwNGEuMzY3LjM2NyAwIDAgMCAuMDc1LjAwN2MuMjI5IDAgLjQ3LS4yMS40NzYtLjQxNi4wMDMtLjA3OS0uMDE4LS4xMjctLjA3LS4xNjMtLjA0MS0uMDI4LS4wODMtLjA1NC0uMTMxLS4wODRsLS4yMjgtLjE0My4xNTItLjExNmEuMjQ1LjI0NSAwIDAgMSAuMTQ3LS4wNTFjLjA0NSAwIC4wODUuMDEzLjEyLjAyOCAwIDAtLjE5MS0xLjAxLTEuNTI3LS43MTYgMCAwLS4yMTcuMDg5LS4zMjguMTMxbC0uMDUyLjAyYS4yNy4yNyAwIDAgMS0uMTAxLjAxOS4zNTguMzU4IDAgMCAxLS4xNjYtLjA0N2MtLjQ2OC0uMjM1LS45MjYtLjEzMS0xLjAwMi0uMTMxYTIuMjggMi4yOCAwIDAgMS0uNTM4LS4wNTkuMjIyLjIyMiAwIDAgMS0uMTE2LS4wNjdsLS4wODYtLjA5N2EyLjYzNCAyLjYzNCAwIDAgMS0xLjE4My0uMTk3Yy0uNDM2LS4xODYtLjc4NC0uNDctLjk5NS0uOTAzYTEuNDg3IDEuNDg3IDAgMCAxLS4xNS0uNjg1bC4wMjYuMDY3Yy4wODQuMjQ4LjIwOC40NzQuMzc0LjY3OC4zMDYuMzc5LjcwMS42MzQgMS4xNS44MTMuMjQzLjA5Ny40OTUuMTY1Ljc2NC4yMSAwIDAgLjk1NS4wMzYgMS4zOC0uMzE3LjMyMy0uMTguNjE0LS4yNjQuOTE3LS4yNjRoLjA2M2MxLjAyNy0uMDAxIDEuMTE4LS40OTggMS4xMTgtLjQ5OHMuMTE3LjA3Ni4yODEuMDUxYS42NjYuNjY2IDAgMCAwIC42MDQtLjYzbC0uMzQtLjMwNi0uMDcyLS4wNjMtLjEzNC0uMTA2LjA5Mi0uMTA1YS4yNzQuMjc0IDAgMCAxIC4yMDctLjA5OWMuMDQ2IDAgLjA5MS4wMTIuMTM0LjAzNS4wNjEuMDM0LjExNS4wNzcuMTY0LjExN2wuMDUxLjA0LjA2NC4wNWEuNTU5LjU1OSAwIDAgMC0uMDM2LS4yNjV6bS0xLjI2Ny0uMjczYy0uMDM4LjEwNi0uMDg4LjEyMy0uMTk5LjA5OWEuNjg4LjY4OCAwIDAgMC0uMTgxLS4wMTRjLS4xMTEuMDA1LS4yMjEuMDI0LS4zMzIuMDI2LS4yNzcuMDA1LS41NDMtLjA0NS0uNzYzLS4yMjUtLjMxMi0uMjU2LS4zNzItLjU1OS0uMTc3LS45NDNsLjAwNC4wMzdhLjc0NS43NDUgMCAwIDAgLjM0NS42MTFjLjE4LjEyMS4zODUuMTcuNTk1LjE5Ni4xNy4wMjEuMzM4LjA1LjQ4Ny4xNDJsLjA0MS4wMjFhLjA0My4wNDMgMCAwIDEgLjAwNi0uMDA3Yy0uMDI5LS4wNDEtLjAzOS0uMTgzLS4wMjQtLjI0MmEuNTY1LjU2NSAwIDAgMCAuMDAyLS4yOTcuNjIyLjYyMiAwIDAgMS0uMjUuMzA0LjA3Ni4wNzYgMCAwIDEtLjA1My4wMiAyLjUzIDIuNTMgMCAwIDEtLjY1NC0uMjMzYy0uMTg2LS4xMDItLjI4My0uMjYxLS4yMzQtLjQ4NGEuMTk4LjE5OCAwIDAgMC0uMDU2LS4xODljLS4wMjMtLjAyMy0uMDQzLS4wNS0uMDY3LS4wNzguMDU1LS4wNTEuMTAyLS4xLjE1NS0uMTQzLjA1LS4wNC4xMDItLjA3OC4xNTgtLjEwOS40MzItLjI0NSAxLjAxNi0uMDYxIDEuMjA4LjM4OS4wNDkuMTE0LjA3NS4yNC4wODkuMzYzLjAyOC4yNTktLjAxMy41MTEtLjEuNzU2em0tMjAuNjcgMi45MjZjLS4wMi0uMjM3LS4wMzMtLjQ3NC0uMDQ2LS43NTZhLjEwMi4xMDIgMCAwIDAtLjAyMS0uMDY0Yy0uNjMtLjkwOS0xLjA4OS0xLjY5Ni0xLjQ0Ni0yLjQ3NmE3LjI5MiA3LjI5MiAwIDAgMS0uMTY5LS4zOTQgNy43NDggNy43NDggMCAwIDAgMS42ODIgMy42OTR2LS4wMDR6bTE4Ljk5MSA0LjEwM2MuMTc2LjExNy4zOTUuMjAzLjczMi4yODcuMzQuMDg1LjY1My4xMjUuOTY2LjEyNS4xODUgMCAuMzM0LS4wMTkuNDctLjA1OWEuODEuODEgMCAwIDAgLjU5LS42MzkgNi4wMyA2LjAzIDAgMCAwIC4xMjgtLjcxMyAxLjc5OCAxLjc5OCAwIDAgMC0uMzcyLTEuMzIzYy0uMDM1LjAzMS0uMDcuMDYxLS4xMDYuMDg5YTEuMTA0IDEuMTA0IDAgMCAxLS4xOTguMTIxLjY1OC42NTggMCAwIDEtLjI5MS4wNzIuNTkzLjU5MyAwIDAgMS0uMjgxLS4wNzIuOTYuOTYgMCAwIDAtLjQ2MS0uMTA0Yy0uMDYzIDAtLjEzMS4wMDUtLjIwOC4wMTMtLjAyNy4wMDMtLjAzOS4wMDktLjA1NC4wNC0uMjU4LjUzMS0uNjgzLjkwOC0xLjI5OCAxLjE1NGwtLjAxNy4wMDctLjAwMy4wMTNhMS4xNSAxLjE1IDAgMCAwLS4wMDEuNDU0Yy4wNTQuMjE2LjE4NS4zOTEuNDA0LjUzNXpNMTQuOTkgOS41MTJjLS41MTYuNTI1LTEuMTQxLjk1OC0xLjk2NCAxLjM2NC0uNTIuMjU2LTEuMS40NDEtMS44MjYuNTgyLS40MTUuMDgxLS44MjkuMTU5LTEuMjQzLjIzN2wtLjA4Ni4wMTUtMS4wNTYuMmMtLjkyOS4xNzgtMS45Mi4zODktMi44NzIuNzEtLjY5MS4yMzQtMS4yMjQuNDgxLTEuNjc3Ljc3OS0uNDQ0LjI5MS0uNzUuNTkxLS45NjUuOTQzYTIuNjM3IDIuNjM3IDAgMCAwLS4xNDYuMjkxIDUuNjk2IDUuNjk2IDAgMCAxLS4wNzUuMTU5LjQyLjQyIDAgMCAxLS4wNzYuMTE0Yy0uNDg0LjQ3My0uNjkgMS4wNjQtLjYxMyAxLjc1Ni4wNDYuNDE2LjE3Ni44MjEuMzk1IDEuMjM2LjEyNy0uODQ2LjU3NC0xLjQ5MiAxLjMyOC0xLjkyLjQxLS4yMzMuODYzLS40MDMgMS4zODMtLjUxNy41MjYtLjExNyAxLjA2LS4yMTQgMS41NjEtLjMwNGwuMzA3LS4wNTRjLjUxNi0uMDkxIDEuMDUxLS4xODQgMS41NTgtLjM0NS4xMi0uMDM4LjIzOC0uMDguMzQ4LS4xMjEuMTQ3LS4wNTUuMjc1LS4xMi4zOTEtLjIwNi4xNDEtLjEwNS4yODktLjIuNDQ0LS4yOTEtLjY1My0uMDE1LTEuNzYtLjAxNy0yLjEwNC0uMDE5LS43Ny0uMDA0LTEuMy4wNi0xLjk2NC4zMTItLjY5NC4yNjQtMi42NzYgMS4yNzEtMi42NzYgMS4yNzFzLjk4NS0xLjA1NCAyLjgzNy0xLjg0NGE3Ljg1OCA3Ljg1OCAwIDAgMSAyLjkyOC0uNTNjLjI3NSAwIC41NjEuMDExLjg3Mi4wMzMuNTEyLjAzOCAxLjAyNC4wNzUgMS41MzUuMTFsLjAxNC4wMDFjLjAyNCAwIC4wNS0uMDA0LjA3NS0uMDExYTEwLjYzIDEwLjYzIDAgMCAxIDEuNTcyLS4zMjVjLjE3NS0uMDI1LjM1My0uMDYxLjUyOC0uMDk3LS4wMzQtLjAxMS0uMDY5LS4wMi0uMTAzLS4wM2ExLjEzIDEuMTMgMCAwIDEtLjExOC0uMDQ0bC0uMDg4LS4wMzUtLjM0NS0uMjMzIDEuMjk2LjAyOGMuMjc5IDAgMy4wMzItLjQ0MyA0LjIxLTMuNzIzLjA3OC0uMjE5LjE2LS40MzcuMjIzLS42NzZhNy42MTEgNy42MTEgMCAwIDEtMi42NjkgMS4wNjMgNy4xNTUgNy4xNTUgMCAwIDEtMS4xMzkuMTIxem00Ljc4NC0xLjg3MXptMS43MDEgNS42MjJhLjI3LjI3IDAgMSAwIC41NCAwIC4yNy4yNyAwIDAgMC0uNTQgMHoiLz48L3N2Zz4=\" x=\"0\" y=\"0\" width=\"24\" height=\"24\" preserveAspectRatio=\"xMidYMid meet\"/>", "logo-iceberg": "<image href=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjYwMyAxMiAxODIgMTk0IiBzdHlsZT0iZmlsbC1ydWxlOmV2ZW5vZGQ7Y2xpcC1ydWxlOmV2ZW5vZGQiPgo8Zz48cGF0aCBzdHlsZT0ib3BhY2l0eTowLjk3MyIgZmlsbD0iI2I4ZTFmMyIgZD0iTSA3NjQuNSw2My41IEMgNzUwLjgzMyw2My41IDczNy4xNjcsNjMuNSA3MjMuNSw2My41QyA3MjMuNSw2MS41IDcyMy41LDU5LjUgNzIzLjUsNTcuNUMgNzI4LjYwNyw1Ny44MzQ1IDczMi45NCw1Ny41MDEyIDczNi41LDU2LjVDIDczNC4wNzMsNTQuNDQyNCA3MzEuNDA3LDUyLjYwOTEgNzI4LjUsNTFDIDcwNi4xNjcsNTAuMzMzMyA2ODMuODMzLDUwLjMzMzMgNjYxLjUsNTFDIDY1Ny43NjQsNTIuNDA5OCA2NTQuMDk4LDUzLjkwOTggNjUwLjUsNTUuNUMgNjQ3LjA1Myw1Ny4wNTQxIDY0NS4wNTMsNTkuNzIwOCA2NDQuNSw2My41QyA2NTkuODMzLDYzLjUgNjc1LjE2Nyw2My41IDY5MC41LDYzLjVDIDY5MC4xNzMsNzMuNjgwNiA2OTAuNTA2LDgzLjY4MDYgNjkxLjUsOTMuNUMgNjkxLjUsOTcuODMzMyA2OTEuNSwxMDIuMTY3IDY5MS41LDEwNi41QyA2OTEuMTY3LDEwNi41IDY5MC44MzMsMTA2LjUgNjkwLjUsMTA2LjVDIDY3Mi4wMzIsOTguNzY1MSA2NTMuNjk5LDkwLjc2NTEgNjM1LjUsODIuNUMgNjQ4LjAxNiw3Ni40MDk1IDY2MC42ODMsNzAuNTc2MiA2NzMuNSw2NUMgNjYzLjUwNiw2NC41MDAyIDY1My41MDYsNjQuMzMzNSA2NDMuNSw2NC41QyA2MzUuMDE2LDYzLjUwNyA2MjYuMzQ5LDYzLjE3MzYgNjE3LjUsNjMuNUMgNjM0LjI2OSwzNi41MjAyIDY1OC43NjksMjIuODUzNSA2OTEsMjIuNUMgNzIzLjIzMSwyMi44NTM1IDc0Ny43MzEsMzYuNTIwMiA3NjQuNSw2My41IFoiLz48L2c+CjxnPjxwYXRoIHN0eWxlPSJvcGFjaXR5OjEiIGZpbGw9IiNmNWZhZmQiIGQ9Ik0gNzM2LjUsNTYuNSBDIDcwNy42NjIsNTYuODMxMyA2NzguOTk1LDU2LjQ5OCA2NTAuNSw1NS41QyA2NTQuMDk4LDUzLjkwOTggNjU3Ljc2NCw1Mi40MDk4IDY2MS41LDUxQyA2ODMuODMzLDUwLjMzMzMgNzA2LjE2Nyw1MC4zMzMzIDcyOC41LDUxQyA3MzEuNDA3LDUyLjYwOTEgNzM0LjA3Myw1NC40NDI0IDczNi41LDU2LjUgWiIvPjwvZz4KPGc+PHBhdGggc3R5bGU9Im9wYWNpdHk6MSIgZmlsbD0iI2VhZjdmZCIgZD0iTSA2NTAuNSw1NS41IEMgNjc4Ljk5NSw1Ni40OTggNzA3LjY2Miw1Ni44MzEzIDczNi41LDU2LjVDIDczMi45NCw1Ny41MDEyIDcyOC42MDcsNTcuODM0NSA3MjMuNSw1Ny41QyA3MjMuNSw1OS41IDcyMy41LDYxLjUgNzIzLjUsNjMuNUMgNzEyLjUsNjMuNSA3MDEuNSw2My41IDY5MC41LDYzLjVDIDY3NS4xNjcsNjMuNSA2NTkuODMzLDYzLjUgNjQ0LjUsNjMuNUMgNjQ1LjA1Myw1OS43MjA4IDY0Ny4wNTMsNTcuMDU0MSA2NTAuNSw1NS41IFoiLz48L2c+CjxnPjxwYXRoIHN0eWxlPSJvcGFjaXR5OjEiIGZpbGw9IiM0Yjk0Y2IiIGQ9Ik0gNjE3LjUsNjMuNSBDIDYyNi4zNDksNjMuMTczNiA2MzUuMDE2LDYzLjUwNyA2NDMuNSw2NC41QyA2NDMuNSw2NS4xNjY3IDY0My4xNjcsNjUuNSA2NDIuNSw2NS41QyA2MzQuMTY3LDY0LjgzMzMgNjI1LjgzMyw2NC4xNjY3IDYxNy41LDYzLjUgWiIvPjwvZz4KPGc+PHBhdGggc3R5bGU9Im9wYWNpdHk6MC45NDMiIGZpbGw9IiMyNzdhYmUiIGQ9Ik0gOTMuNSw2NC41IEMgMTA5LjI2Miw2Mi4xNDEyIDEyMi40MjksNjYuODA3OSAxMzMsNzguNUMgMTM2LjMwMyw4My43NjY0IDEzOC40Nyw4OS40MzMxIDEzOS41LDk1LjVDIDEzMy40OTEsOTUuNjY2MiAxMjcuNDkxLDk1LjQ5OTUgMTIxLjUsOTVDIDExNy4yMjQsODMuMzU2NSAxMDguODksNzguNjg5OSA5Ni41LDgxQyA4Ni45NDM1LDgzLjU5MTkgODEuMTEwMiw4OS43NTg2IDc5LDk5LjVDIDc1LjgxMTksMTEyLjU3NCA3OC42NDUyLDEyNC4wNzQgODcuNSwxMzRDIDk0LjYzNDksMTM4LjY4IDEwMi4zMDIsMTM5LjY4IDExMC41LDEzN0MgMTE1LjY5NywxMzQuNjM3IDExOS4zNjMsMTMwLjgwMyAxMjEuNSwxMjUuNUMgMTI3LjQ2MywxMjQuNTA0IDEzMy40NjMsMTI0LjE3MSAxMzkuNSwxMjQuNUMgMTM2LjcxNCwxNDEuMTE5IDEyNy4wNDgsMTUwLjk1MiAxMTAuNSwxNTRDIDc4LjgzOTQsMTU2LjE4MiA2MS44Mzk0LDE0MS4zNDkgNTkuNSwxMDkuNUMgNjAuMDMsODYuMDI1OCA3MS4zNjMzLDcxLjAyNTggOTMuNSw2NC41IFoiLz48L2c+CjxnPjxwYXRoIHN0eWxlPSJvcGFjaXR5OjAuOTMzIiBmaWxsPSIjMjc3YWJlIiBkPSJNIDUzOC41LDY0LjUgQyA1NTQuNDk0LDYyLjMyOTkgNTY3Ljk5NCw2Ni45OTY1IDU3OSw3OC41QyA1ODEuOTM3LDgyLjM3MzYgNTgzLjc3MSw4Ni43MDY5IDU4NC41LDkxLjVDIDU3OC40OTEsOTEuNjY2MiA1NzIuNDkxLDkxLjQ5OTUgNTY2LjUsOTFDIDU2Mi4wOTQsODMuNzQzOCA1NTUuNTk0LDgwLjI0MzggNTQ3LDgwLjVDIDUzMi4zMDEsODEuMTk3NiA1MjMuOTY4LDg4Ljg2NDMgNTIyLDEwMy41QyA1MTkuNTk4LDEyOS40MzYgNTMxLjA5OCwxNDAuNjAyIDU1Ni41LDEzN0MgNTY0LjI5NiwxMzMuNzE0IDU2OC4yOTYsMTI3Ljg4MSA1NjguNSwxMTkuNUMgNTYwLjgzMywxMTkuNSA1NTMuMTY3LDExOS41IDU0NS41LDExOS41QyA1NDUuNSwxMTQuMTY3IDU0NS41LDEwOC44MzMgNTQ1LjUsMTAzLjVDIDU1OS4xNjcsMTAzLjUgNTcyLjgzMywxMDMuNSA1ODYuNSwxMDMuNUMgNTg4Ljg0OCwxNDEuNjU2IDU3MS4xODIsMTU4LjE1NiA1MzMuNSwxNTNDIDUxMy41MDIsMTQ1LjUzMyA1MDMuNTAyLDEzMS4wMzMgNTAzLjUsMTA5LjVDIDUwMy45NCw4NS41NjYzIDUxNS42MDYsNzAuNTY2MyA1MzguNSw2NC41IFoiLz48L2c+CjxnPjxwYXRoIHN0eWxlPSJvcGFjaXR5OjAuOTg1IiBmaWxsPSIjMjc3YWJlIiBkPSJNIDYxNy41LDYzLjUgQyA2MjUuODMzLDY0LjE2NjcgNjM0LjE2Nyw2NC44MzMzIDY0Mi41LDY1LjVDIDY0MC4wMTMsNzAuNDczNCA2MzcuNTEzLDc1LjQ3MzQgNjM1LDgwLjVDIDYzNi45MjYsODkuMjU1IDY0MC4yNiw5Ny41ODg0IDY0NSwxMDUuNUMgNjUwLjcsMTE0LjI1NyA2NTYuODY3LDEyMi41OTEgNjYzLjUsMTMwLjVDIDY2My41NjksMTM1Ljg1NCA2NjMuOTAyLDE0MS4xODcgNjY0LjUsMTQ2LjVDIDY2NC4zNTEsMTQ3LjU1MiA2NjQuNTE3LDE0OC41NTIgNjY1LDE0OS41QyA2NzMuNzA3LDE1OC43MDQgNjgyLjIwNywxNjguMDM3IDY5MC41LDE3Ny41QyA2OTEuMDc3LDE3OC43NzMgNjkxLjc0MywxNzguNzczIDY5Mi41LDE3Ny41QyA2OTkuMTc4LDE2Ni4xMzkgNzA1Ljg0NSwxNTQuODA2IDcxMi41LDE0My41QyA3MTcuNDYsMTM5LjcxMiA3MjIuMjkzLDEzNS43MTIgNzI3LDEzMS41QyA3MjcuNSwxMjIuNTA2IDcyNy42NjYsMTEzLjUwNiA3MjcuNSwxMDQuNUMgNzMzLjgzMyw5Ny4xNjY3IDc0MC4xNjcsODkuODMzMyA3NDYuNSw4Mi41QyA3NDYuODA0LDgxLjg1MDEgNzQ3LjEzNyw4MS4xODM1IDc0Ny41LDgwLjVDIDc0NS41LDc1LjUgNzQzLjUsNzAuNSA3NDEuNSw2NS41QyA3NDkuNDcyLDY0LjUwMjMgNzU3LjQ3Miw2NC4xNjkgNzY1LjUsNjQuNUMgNzc3LjI5Myw4NC4zMjA3IDc4MC43OTMsMTA1LjY1NCA3NzYsMTI4LjVDIDc2Ny41MzksMTYwLjk2MiA3NDcuMzcyLDE4Mi40NjIgNzE1LjUsMTkzQyA2NzIuNjAzLDIwMi4zNzYgNjM5LjEwMywxODguODc2IDYxNSwxNTIuNUMgNjAyLjIwNiwxMjcuODkyIDYwMC41MzksMTAyLjU1OSA2MTAsNzYuNUMgNjEyLjAyMiw3MS43NzY4IDYxNC41MjIsNjcuNDQzNCA2MTcuNSw2My41IFoiLz48L2c+CjxnPjxwYXRoIHN0eWxlPSJvcGFjaXR5OjEiIGZpbGw9IiM2OGMxZWEiIGQ9Ik0gNzIzLjUsNjQuNSBDIDcyMy41LDczLjgzMzMgNzIzLjUsODMuMTY2NyA3MjMuNSw5Mi41QyA3MTMuNjYzLDk3LjM0MzQgNzAzLjY2MywxMDIuMDEgNjkzLjUsMTA2LjVDIDY5Mi44MzMsMTA2LjUgNjkyLjUsMTA2LjgzMyA2OTIuNSwxMDcuNUMgNjkyLjE2NywxMDcuNSA2OTEuODMzLDEwNy41IDY5MS41LDEwNy41QyA2OTEuNSwxMDcuMTY3IDY5MS41LDEwNi44MzMgNjkxLjUsMTA2LjVDIDY5MS41LDEwMi4xNjcgNjkxLjUsOTcuODMzMyA2OTEuNSw5My41QyA2OTEuNSw4My44MzMzIDY5MS41LDc0LjE2NjcgNjkxLjUsNjQuNUMgNzAyLjE2Nyw2NC41IDcxMi44MzMsNjQuNSA3MjMuNSw2NC41IFoiLz48L2c+CjxnPjxwYXRoIHN0eWxlPSJvcGFjaXR5OjEiIGZpbGw9IiM0ZThiYzkiIGQ9Ik0gNzIzLjUsNjMuNSBDIDczNy4xNjcsNjMuNSA3NTAuODMzLDYzLjUgNzY0LjUsNjMuNUMgNzY1LjE2Nyw2My41IDc2NS41LDYzLjgzMzMgNzY1LjUsNjQuNUMgNzU3LjQ3Miw2NC4xNjkgNzQ5LjQ3Miw2NC41MDIzIDc0MS41LDY1LjVDIDc0My41LDcwLjUgNzQ1LjUsNzUuNSA3NDcuNSw4MC41QyA3NDcuMTM3LDgxLjE4MzUgNzQ2LjgwNCw4MS44NTAxIDc0Ni41LDgyLjVDIDczOC43MTIsODUuNTYwOCA3MzEuMDQ1LDg4Ljg5NDEgNzIzLjUsOTIuNUMgNzIzLjUsODMuMTY2NyA3MjMuNSw3My44MzMzIDcyMy41LDY0LjVDIDcyMy41LDY0LjE2NjcgNzIzLjUsNjMuODMzMyA3MjMuNSw2My41IFoiLz48L2c+CjxnPjxwYXRoIHN0eWxlPSJvcGFjaXR5OjAuOTgyIiBmaWxsPSIjMjc3YWJlIiBkPSJNIDIyLjUsNjYuNSBDIDI4LjE2NjcsNjYuNSAzMy44MzMzLDY2LjUgMzkuNSw2Ni41QyAzOS41LDk1LjE2NjcgMzkuNSwxMjMuODMzIDM5LjUsMTUyLjVDIDMzLjgzMzMsMTUyLjUgMjguMTY2NywxNTIuNSAyMi41LDE1Mi41QyAyMi41LDEyMy44MzMgMjIuNSw5NS4xNjY3IDIyLjUsNjYuNSBaIi8+PC9nPgo8Zz48cGF0aCBzdHlsZT0ib3BhY2l0eTowLjk0OSIgZmlsbD0iIzI3N2FiZSIgZD0iTSAxNTguNSw2Ni41IEMgMTc5LjUsNjYuNSAyMDAuNSw2Ni41IDIyMS41LDY2LjVDIDIyMS41LDcxLjgzMzMgMjIxLjUsNzcuMTY2NyAyMjEuNSw4Mi41QyAyMDYuNSw4Mi41IDE5MS41LDgyLjUgMTc2LjUsODIuNUMgMTc2LjUsODguNSAxNzYuNSw5NC41IDE3Ni41LDEwMC41QyAxOTAuODMzLDEwMC41IDIwNS4xNjcsMTAwLjUgMjE5LjUsMTAwLjVDIDIxOS41LDEwNS44MzMgMjE5LjUsMTExLjE2NyAyMTkuNSwxMTYuNUMgMjA1LjE2NywxMTYuNSAxOTAuODMzLDExNi41IDE3Ni41LDExNi41QyAxNzYuNSwxMjMuNSAxNzYuNSwxMzAuNSAxNzYuNSwxMzcuNUMgMTkxLjgzMywxMzcuNSAyMDcuMTY3LDEzNy41IDIyMi41LDEzNy41QyAyMjIuNSwxNDIuNSAyMjIuNSwxNDcuNSAyMjIuNSwxNTIuNUMgMjAxLjE2NywxNTIuNSAxNzkuODMzLDE1Mi41IDE1OC41LDE1Mi41QyAxNTguNSwxMjMuODMzIDE1OC41LDk1LjE2NjcgMTU4LjUsNjYuNSBaIi8+PC9nPgo8Zz48cGF0aCBzdHlsZT0ib3BhY2l0eTowLjk2MyIgZmlsbD0iIzI3N2FiZSIgZD0iTSAyNDMuNSw2Ni41IEMgMjU4LjgzNyw2Ni4zMzM0IDI3NC4xNyw2Ni41MDAxIDI4OS41LDY3QyAzMDguMDczLDcxLjMxMzQgMzE0LjI0LDgyLjQ4MDEgMzA4LDEwMC41QyAzMDUuNDYzLDEwMy4zNzIgMzAyLjYzLDEwNS44NzIgMjk5LjUsMTA4QyAzMTEuNDgxLDExMi43OTEgMzE1Ljk4MSwxMjEuNjI0IDMxMywxMzQuNUMgMzA5LjQ2MywxNDQuNjk3IDMwMi4yOTYsMTUwLjUzIDI5MS41LDE1MkMgMjc1LjUwMywxNTIuNSAyNTkuNTAzLDE1Mi42NjcgMjQzLjUsMTUyLjVDIDI0My41LDEyMy44MzMgMjQzLjUsOTUuMTY2NyAyNDMuNSw2Ni41IFogTSAyNjAuNSw4MS41IEMgMjY4LjUwNyw4MS4zMzM2IDI3Ni41MDcsODEuNTAwMyAyODQuNSw4MkMgMjkyLjUwMyw4NC4xOTY4IDI5NC44MzYsODkuMDMwMSAyOTEuNSw5Ni41QyAyODkuODY5LDk4LjI5NzQgMjg3Ljg2OSw5OS40NjQxIDI4NS41LDEwMEMgMjc3LjE3MywxMDAuNSAyNjguODQsMTAwLjY2NiAyNjAuNSwxMDAuNUMgMjYwLjUsOTQuMTY2NyAyNjAuNSw4Ny44MzMzIDI2MC41LDgxLjUgWiBNIDI2MC41LDExNS41IEMgMjY5Ljg3OSwxMTUuMjI0IDI3OS4yMTIsMTE1LjcyNCAyODguNSwxMTdDIDI5NS45NDQsMTIwLjY2NSAyOTcuNzc3LDEyNi4xNjUgMjk0LDEzMy41QyAyOTIuMDY1LDEzNS4xMDIgMjg5Ljg5OSwxMzYuMjY5IDI4Ny41LDEzN0MgMjc4LjUwNiwxMzcuNSAyNjkuNTA2LDEzNy42NjYgMjYwLjUsMTM3LjVDIDI2MC41LDEzMC4xNjcgMjYwLjUsMTIyLjgzMyAyNjAuNSwxMTUuNSBaIi8+PC9nPgo8Zz48cGF0aCBzdHlsZT0ib3BhY2l0eTowLjk1NSIgZmlsbD0iIzI3N2FiZSIgZD0iTSAzMzMuNSw2Ni41IEMgMzU0LjUsNjYuNSAzNzUuNSw2Ni41IDM5Ni41LDY2LjVDIDM5Ni41LDcxLjgzMzMgMzk2LjUsNzcuMTY2NyAzOTYuNSw4Mi41QyAzODEuNSw4Mi41IDM2Ni41LDgyLjUgMzUxLjUsODIuNUMgMzUxLjUsODguNSAzNTEuNSw5NC41IDM1MS41LDEwMC41QyAzNjUuODMzLDEwMC41IDM4MC4xNjcsMTAwLjUgMzk0LjUsMTAwLjVDIDM5NC41LDEwNS44MzMgMzk0LjUsMTExLjE2NyAzOTQuNSwxMTYuNUMgMzgwLjE2NywxMTYuNSAzNjUuODMzLDExNi41IDM1MS41LDExNi41QyAzNTEuNSwxMjMuNSAzNTEuNSwxMzAuNSAzNTEuNSwxMzcuNUMgMzY2LjUsMTM3LjUgMzgxLjUsMTM3LjUgMzk2LjUsMTM3LjVDIDM5Ni41LDE0Mi41IDM5Ni41LDE0Ny41IDM5Ni41LDE1Mi41QyAzNzUuNSwxNTIuNSAzNTQuNSwxNTIuNSAzMzMuNSwxNTIuNUMgMzMzLjUsMTIzLjgzMyAzMzMuNSw5NS4xNjY3IDMzMy41LDY2LjUgWiIvPjwvZz4KPGc+PHBhdGggc3R5bGU9Im9wYWNpdHk6MC45NjciIGZpbGw9IiMyNzdhYmUiIGQ9Ik0gNDE4LjUsNjYuNSBDIDQzNC44ODIsNjYuMDc2NyA0NTEuMjE1LDY2LjU3NjcgNDY3LjUsNjhDIDQ4NS4yNjYsNzUuMjY4MSA0OTEuMDk5LDg4LjEwMTQgNDg1LDEwNi41QyA0ODEuNSwxMTIuNjY3IDQ3Ni42NjcsMTE3LjUgNDcwLjUsMTIxQyA0NzcuNSwxMzEuMzMzIDQ4NC41LDE0MS42NjcgNDkxLjUsMTUyQyA0ODQuNSwxNTIuNjY3IDQ3Ny41LDE1Mi42NjcgNDcwLjUsMTUyQyA0NjQuMjUxLDE0Mi44MzcgNDU4LjI1MSwxMzMuNTAzIDQ1Mi41LDEyNEMgNDQ2Ljg0MywxMjMuNTAxIDQ0MS4xNzYsMTIzLjMzNCA0MzUuNSwxMjMuNUMgNDM1LjUsMTMzLjE2NyA0MzUuNSwxNDIuODMzIDQzNS41LDE1Mi41QyA0MjkuODMzLDE1Mi41IDQyNC4xNjcsMTUyLjUgNDE4LjUsMTUyLjVDIDQxOC41LDEyMy44MzMgNDE4LjUsOTUuMTY2NyA0MTguNSw2Ni41IFogTSA0MzUuNSw4MS41IEMgNDQ0Ljk3NSw4MC45ODkxIDQ1NC4zMDksODEuODIyNSA0NjMuNSw4NEMgNDY5Ljg3OSw4OS4xMDAzIDQ3MS4wNDYsOTUuMjY3IDQ2NywxMDIuNUMgNDY1LjQyMSwxMDQuMDQxIDQ2My41ODcsMTA1LjIwOCA0NjEuNSwxMDZDIDQ1Mi45MTYsMTA3LjQxIDQ0NC4yNSwxMDcuOTEgNDM1LjUsMTA3LjVDIDQzNS41LDk4LjgzMzMgNDM1LjUsOTAuMTY2NyA0MzUuNSw4MS41IFoiLz48L2c+CjxnPjxwYXRoIHN0eWxlPSJvcGFjaXR5OjEiIGZpbGw9IiNhMmQ4ZjEiIGQ9Ik0gNjkwLjUsNjMuNSBDIDcwMS41LDYzLjUgNzEyLjUsNjMuNSA3MjMuNSw2My41QyA3MjMuNSw2My44MzMzIDcyMy41LDY0LjE2NjcgNzIzLjUsNjQuNUMgNzEyLjgzMyw2NC41IDcwMi4xNjcsNjQuNSA2OTEuNSw2NC41QyA2OTEuNSw3NC4xNjY3IDY5MS41LDgzLjgzMzMgNjkxLjUsOTMuNUMgNjkwLjUwNiw4My42ODA2IDY5MC4xNzMsNzMuNjgwNiA2OTAuNSw2My41IFoiLz48L2c+CjxnPjxwYXRoIHN0eWxlPSJvcGFjaXR5OjEiIGZpbGw9IiM5MGQ0ZjAiIGQ9Ik0gNjQzLjUsNjQuNSBDIDY1My41MDYsNjQuMzMzNSA2NjMuNTA2LDY0LjUwMDIgNjczLjUsNjVDIDY2MC42ODMsNzAuNTc2MiA2NDguMDE2LDc2LjQwOTUgNjM1LjUsODIuNUMgNjUzLjY5OSw5MC43NjUxIDY3Mi4wMzIsOTguNzY1MSA2OTAuNSwxMDYuNUMgNjkwLjE0MSwxMDguMzcxIDY4OS4xNDEsMTA5Ljg3MSA2ODcuNSwxMTFDIDY3OS4wMjEsMTE2Ljk4NSA2NzEuMDIxLDEyMy40ODUgNjYzLjUsMTMwLjVDIDY1Ni44NjcsMTIyLjU5MSA2NTAuNywxMTQuMjU3IDY0NSwxMDUuNUMgNjQwLjI2LDk3LjU4ODQgNjM2LjkyNiw4OS4yNTUgNjM1LDgwLjVDIDYzNy41MTMsNzUuNDczNCA2NDAuMDEzLDcwLjQ3MzQgNjQyLjUsNjUuNUMgNjQzLjE2Nyw2NS41IDY0My41LDY1LjE2NjcgNjQzLjUsNjQuNSBaIi8+PC9nPgo8Zz48cGF0aCBzdHlsZT0ib3BhY2l0eToxIiBmaWxsPSIjMjY2ZmE4IiBkPSJNIDc0Ni41LDgyLjUgQyA3NDAuMTY3LDg5LjgzMzMgNzMzLjgzMyw5Ny4xNjY3IDcyNy41LDEwNC41QyA3MTYuODEyLDEwNS4yOCA3MDYuMTQ1LDEwNi4yOCA2OTUuNSwxMDcuNUMgNjk0LjU4NCwxMDcuNDU3IDY5My45MTcsMTA3LjEyNCA2OTMuNSwxMDYuNUMgNzAzLjY2MywxMDIuMDEgNzEzLjY2Myw5Ny4zNDM0IDcyMy41LDkyLjVDIDczMS4wNDUsODguODk0MSA3MzguNzEyLDg1LjU2MDggNzQ2LjUsODIuNSBaIi8+PC9nPgo8Zz48cGF0aCBzdHlsZT0ib3BhY2l0eToxIiBmaWxsPSIjNGQ4YWM4IiBkPSJNIDcyNy41LDEwNC41IEMgNzI3LjY2NiwxMTMuNTA2IDcyNy41LDEyMi41MDYgNzI3LDEzMS41QyA3MjIuMjkzLDEzNS43MTIgNzE3LjQ2LDEzOS43MTIgNzEyLjUsMTQzLjVDIDcxMi4xNjcsMTQyLjgzMyA3MTEuODMzLDE0Mi4xNjcgNzExLjUsMTQxLjVDIDcwNC42MjgsMTMwLjQxOSA2OTguMjk1LDExOS4wODYgNjkyLjUsMTA3LjVDIDY5Mi41LDEwNi44MzMgNjkyLjgzMywxMDYuNSA2OTMuNSwxMDYuNUMgNjkzLjkxNywxMDcuMTI0IDY5NC41ODQsMTA3LjQ1NyA2OTUuNSwxMDcuNUMgNzA2LjE0NSwxMDYuMjggNzE2LjgxMiwxMDUuMjggNzI3LjUsMTA0LjUgWiIvPjwvZz4KPGc+PHBhdGggc3R5bGU9Im9wYWNpdHk6MSIgZmlsbD0iI2FiZGNmMSIgZD0iTSA2OTAuNSwxMDYuNSBDIDY5MC44MzMsMTA2LjUgNjkxLjE2NywxMDYuNSA2OTEuNSwxMDYuNUMgNjkxLjUsMTA2LjgzMyA2OTEuNSwxMDcuMTY3IDY5MS41LDEwNy41QyA2OTEuNSwxMTUuNSA2OTEuNSwxMjMuNSA2OTEuNSwxMzEuNUMgNjkxLjE2NywxMzEuNSA2OTAuODMzLDEzMS41IDY5MC41LDEzMS41QyA2ODEuNTAyLDEzMS4xMTkgNjcyLjUwMiwxMzAuNzg2IDY2My41LDEzMC41QyA2NzEuMDIxLDEyMy40ODUgNjc5LjAyMSwxMTYuOTg1IDY4Ny41LDExMUMgNjg5LjE0MSwxMDkuODcxIDY5MC4xNDEsMTA4LjM3MSA2OTAuNSwxMDYuNSBaIi8+PC9nPgo8Zz48cGF0aCBzdHlsZT0ib3BhY2l0eToxIiBmaWxsPSIjNTRhNWQ3IiBkPSJNIDY5MS41LDEwNy41IEMgNjkxLjgzMywxMDcuNSA2OTIuMTY3LDEwNy41IDY5Mi41LDEwNy41QyA2OTguMjk1LDExOS4wODYgNzA0LjYyOCwxMzAuNDE5IDcxMS41LDE0MS41QyA3MDQuNDU2LDEzOC43MjEgNjk3Ljc4OSwxMzUuMzg4IDY5MS41LDEzMS41QyA2OTEuNSwxMjMuNSA2OTEuNSwxMTUuNSA2OTEuNSwxMDcuNSBaIi8+PC9nPgo8Zz48cGF0aCBzdHlsZT0ib3BhY2l0eToxIiBmaWxsPSIjYjZlMGYyIiBkPSJNIDY2My41LDEzMC41IEMgNjcyLjUwMiwxMzAuNzg2IDY4MS41MDIsMTMxLjExOSA2OTAuNSwxMzEuNUMgNjkwLjUsMTM4LjgzMyA2OTAuNSwxNDYuMTY3IDY5MC41LDE1My41QyA2ODMuMTI1LDE1Mi42NiA2NzUuNzkxLDE1MS40OTMgNjY4LjUsMTUwQyA2NjYuOTczLDE0OC45NjggNjY1LjY0LDE0Ny44MDEgNjY0LjUsMTQ2LjVDIDY2My45MDIsMTQxLjE4NyA2NjMuNTY5LDEzNS44NTQgNjYzLjUsMTMwLjUgWiIvPjwvZz4KPGc+PHBhdGggc3R5bGU9Im9wYWNpdHk6MSIgZmlsbD0iIzU4YWZkZSIgZD0iTSA2OTAuNSwxMzEuNSBDIDY5MC44MzMsMTMxLjUgNjkxLjE2NywxMzEuNSA2OTEuNSwxMzEuNUMgNjk3Ljc4OSwxMzUuMzg4IDcwNC40NTYsMTM4LjcyMSA3MTEuNSwxNDEuNUMgNzExLjgzMywxNDIuMTY3IDcxMi4xNjcsMTQyLjgzMyA3MTIuNSwxNDMuNUMgNzA1LjczNCwxNDYuMzgyIDY5OS4wNjcsMTQ5LjU0OSA2OTIuNSwxNTNDIDY5MS41NDQsMTU2LjM5NCA2OTEuMjExLDE1OS44OTQgNjkxLjUsMTYzLjVDIDY5MC41MjEsMTYwLjM3NSA2OTAuMTg3LDE1Ny4wNDIgNjkwLjUsMTUzLjVDIDY5MC41LDE0Ni4xNjcgNjkwLjUsMTM4LjgzMyA2OTAuNSwxMzEuNSBaIi8+PC9nPgo8Zz48cGF0aCBzdHlsZT0ib3BhY2l0eToxIiBmaWxsPSIjMjY2ZmE4IiBkPSJNIDcxMi41LDE0My41IEMgNzA1Ljg0NSwxNTQuODA2IDY5OS4xNzgsMTY2LjEzOSA2OTIuNSwxNzcuNUMgNjkxLjc0MywxNzguNzczIDY5MS4wNzcsMTc4Ljc3MyA2OTAuNSwxNzcuNUMgNjkxLjQ4NiwxNzMuMDMgNjkxLjgxOSwxNjguMzYzIDY5MS41LDE2My41QyA2OTEuMjExLDE1OS44OTQgNjkxLjU0NCwxNTYuMzk0IDY5Mi41LDE1M0MgNjk5LjA2NywxNDkuNTQ5IDcwNS43MzQsMTQ2LjM4MiA3MTIuNSwxNDMuNSBaIi8+PC9nPgo8Zz48cGF0aCBzdHlsZT0ib3BhY2l0eToxIiBmaWxsPSIjOGZkM2YwIiBkPSJNIDY2NC41LDE0Ni41IEMgNjY1LjY0LDE0Ny44MDEgNjY2Ljk3MywxNDguOTY4IDY2OC41LDE1MEMgNjc1Ljc5MSwxNTEuNDkzIDY4My4xMjUsMTUyLjY2IDY5MC41LDE1My41QyA2OTAuMTg3LDE1Ny4wNDIgNjkwLjUyMSwxNjAuMzc1IDY5MS41LDE2My41QyA2OTEuODE5LDE2OC4zNjMgNjkxLjQ4NiwxNzMuMDMgNjkwLjUsMTc3LjVDIDY4Mi4yMDcsMTY4LjAzNyA2NzMuNzA3LDE1OC43MDQgNjY1LDE0OS41QyA2NjQuNTE3LDE0OC41NTIgNjY0LjM1MSwxNDcuNTUyIDY2NC41LDE0Ni41IFoiLz48L2c+Cjwvc3ZnPg==\" x=\"0\" y=\"0\" width=\"24\" height=\"24\" preserveAspectRatio=\"xMidYMid meet\"/>", "logo-kafka": "<image href=\"data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjMjMxRjIwIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+QXBhY2hlIEthZmthPC90aXRsZT48cGF0aCBkPSJNOS43MSAyLjEzNmExLjQzIDEuNDMgMCAwIDAtMi4wNDcgMGgtLjAwN2ExLjQ4IDEuNDggMCAwIDAtLjQyMSAxLjA0MmMwIC40MS4xNjEuNzc3LjQyMiAxLjAzOWwuMDA3LjAwN2MuMjU3LjI2NC42MTYuNDI2IDEuMDE5LjQyNi40MDQgMCAuNzY2LS4xNjIgMS4wMjctLjQyNmwuMDAzLS4wMDdjLjI2MS0uMjYyLjQyMS0uNjI5LjQyMS0xLjAzOSAwLS40MDgtLjE1OS0uNzc3LS40MjEtMS4wNDJIOS43MXpNOC42ODMgMjIuMjk1Yy40MDQgMCAuNzY2LS4xNjcgMS4wMjctLjQyOWwuMDAzLS4wMDhjLjI2MS0uMjYxLjQyMS0uNjMxLjQyMS0xLjAzNiAwLS40MS0uMTU5LS43NzgtLjQyMS0xLjA0NEg5LjcxYTEuNDIgMS40MiAwIDAgMC0xLjAyNy0uNDMyIDEuNCAxLjQgMCAwIDAtMS4wMi40MzJoLS4wMDdjLS4yNi4yNjYtLjQyMi42MzQtLjQyMiAxLjA0NCAwIC40MDYuMTYxLjc3NS40MjIgMS4wMzZsLjAwNy4wMDhjLjI1OC4yNjIuNjE3LjQyOSAxLjAyLjQyOXptNy44OS00LjQ2MmMuMzU5LS4wOTYuNjgzLS4zMy44ODItLjY4NGwuMDI3LS4wNTJhMS40NyAxLjQ3IDAgMCAwIC4xMTQtMS4wNjcgMS40NTQgMS40NTQgMCAwIDAtLjY3NS0uODk2bC0uMDIxLS4wMTRhMS40MjUgMS40MjUgMCAwIDAtMS4wNzgtLjEzMmMtLjM2LjA5MS0uNjg0LjMzNS0uODgxLjY4Ni0uMi4zNDktLjI0MS43NS0uMTQ2IDEuMTE5LjA5OS4zNjMuMzMuNjkxLjY3NS44OTZoLjAwMmMuMzQ2LjIwMy43MzcuMjM5IDEuMTAxLjE0NHptLTYuNDA1LTcuMzQyYTIuMDgzIDIuMDgzIDAgMCAwLTEuNDg1LS42MjdjLS41OCAwLTEuMTAzLjI0Mi0xLjQ4Mi42MjctLjM3OC4zODUtLjYxMi45MTYtLjYxMiAxLjUwN3MuMjMzIDEuMTI0LjYxMiAxLjUxNGEyLjA4IDIuMDggMCAwIDAgMi45NjcgMGMuMzc5LS4zOS42MTItLjkyMy42MTItMS41MTRzLS4yMzMtMS4xMjItLjYxMi0xLjUwN3ptLS44MzUtMi41MWMuODQzLjE0MSAxLjYuNTUyIDIuMTc4IDEuMTQ0aC4wMDRjLjA5Mi4wOTMuMTgyLjE5Ni4yNjUuMjk5bDEuNDQ2LS44NTFhMy4xNzYgMy4xNzYgMCAwIDEtLjA0Ny0xLjgwOCAzLjE0OSAzLjE0OSAwIDAgMSAxLjQ1Ni0xLjkyNmwuMDI1LS4wMTZhMy4wNjIgMy4wNjIgMCAwIDEgMi4zNDUtLjMwNmMuNzcuMjEgMS40NjUuNzIxIDEuODk4IDEuNDgydi4wMDJjLjQzMS43NTcuNTE4IDEuNjI2LjMxMyAyLjQwOGEzLjE0NSAzLjE0NSAwIDAgMS0xLjQ1NiAxLjkyOGwtLjE5OC4xMThoLS4wMmEzLjA5NSAzLjA5NSAwIDAgMS0yLjE1NC4yMDEgMy4xMjcgMy4xMjcgMCAwIDEtMS41MTQtLjk0NGwtMS40NDQuODQ4YTQuMTYyIDQuMTYyIDAgMCAxIDAgMi44NzlsMS40NDQuODQ2Yy40MTMtLjQ3LjkzOS0uNzg5IDEuNTE0LS45NDRhMy4wNDEgMy4wNDEgMCAwIDEgMi4zNzEuMzE5bC4wNDguMDIzdi4wMDJhMy4xNyAzLjE3IDAgMCAxIDEuNDA4IDEuOTA2IDMuMjE1IDMuMjE1IDAgMCAxLS4zMTMgMi40MDVsLS4wMjYuMDUzLS4wMDMtLjAwNWEzLjE0NyAzLjE0NyAwIDAgMS0xLjg2NyAxLjQzNiAzLjA5NiAzLjA5NiAwIDAgMS0yLjM3MS0uMzE4di0uMDA2YTMuMTU2IDMuMTU2IDAgMCAxLTEuNDU2LTEuOTI3IDMuMTc1IDMuMTc1IDAgMCAxIC4wNDctMS44MDVsLTEuNDQ2LS44NDhhMy45MDUgMy45MDUgMCAwIDEtLjI2NS4yOTRsLS4wMDQuMDA1YTMuOTM4IDMuOTM4IDAgMCAxLTIuMTc4IDEuMTM4djEuNjk5YTMuMDkgMy4wOSAwIDAgMSAxLjU2Ljg2MmwuMDAyLjAwNGMuNTY1LjU3Mi45MTQgMS4zNjguOTE0IDIuMjQzIDAgLjg3My0uMzUgMS42NjQtLjkxNCAyLjIzOWwtLjAwMi4wMDlhMy4xIDMuMSAwIDAgMS0yLjIxLjkzMSAzLjEgMy4xIDAgMCAxLTIuMjA2LS45M2gtLjAwMnYtLjAwOWEzLjE4NiAzLjE4NiAwIDAgMS0uOTE2LTIuMjM5YzAtLjg3NS4zNS0xLjY3Mi45MTYtMi4yNDN2LS4wMDRoLjAwMmEzLjEgMy4xIDAgMCAxIDEuNTU4LS44NjJ2LTEuNjk5YTMuOTI2IDMuOTI2IDAgMCAxLTIuMTc2LTEuMTM4bC0uMDA2LS4wMDVhNC4wOTggNC4wOTggMCAwIDEtMS4xNzMtMi44NzRjMC0xLjEyMi40NTItMi4xMzYgMS4xNzMtMi44NzJoLjAwNmEzLjk0NyAzLjk0NyAwIDAgMSAyLjE3Ni0xLjE0NFY2LjI4OWEzLjEzNyAzLjEzNyAwIDAgMS0xLjU1OC0uODY0aC0uMDAydi0uMDA0YTMuMTkyIDMuMTkyIDAgMCAxLS45MTYtMi4yNDNjMC0uODcxLjM1LTEuNjY5LjkxNi0yLjI0M2wuMDAyLS4wMDJBMy4wODQgMy4wODQgMCAwIDEgOC42ODMgMGMuODYxIDAgMS42NDEuMzU1IDIuMjEuOTMydi4wMDJoLjAwMmMuNTY1LjU3NC45MTQgMS4zNzIuOTE0IDIuMjQzIDAgLjg3Ni0uMzUgMS42NjctLjkxNCAyLjI0M2wtLjAwMi4wMDVhMy4xNDIgMy4xNDIgMCAwIDEtMS41Ni44NjR2MS42OTJ6bTguMTIxLTEuMTI5bC0uMDEyLS4wMTlhMS40NTIgMS40NTIgMCAwIDAtLjg3LS42NjggMS40MyAxLjQzIDAgMCAwLTEuMTAzLjE0NmguMDAyYy0uMzQ3LjItLjU4LjUyOS0uNjc3Ljg5Ni0uMDk1LjM2NS0uMDU0Ljc2OC4xNDYgMS4xMTlsLjAwNy4wMDljLjIuMzQ3LjUxOS41NzkuODc0LjY3My4zNTcuMTAzLjc1NS4wNTkgMS4wOTgtLjE0NGwuMDE5LS4wMDlhMS40NyAxLjQ3IDAgMCAwIC42NTctLjg4NSAxLjQ5MyAxLjQ5MyAwIDAgMC0uMTQxLTEuMTE4Ii8+PC9zdmc+\" x=\"0\" y=\"0\" width=\"24\" height=\"24\" preserveAspectRatio=\"xMidYMid meet\"/>", "logo-parquet": "<image href=\"data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjNTBBQkYxIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+QXBhY2hlIFBhcnF1ZXQ8L3RpdGxlPjxwYXRoIGQ9Ik0xMC45NTMgMjAuMzkxYy0uOTUtMS4wMTMtLjk3OC0xLjA1Ny0uODA3LTEuMjQ4LjI3LS4zMDQgMTEuODExLTEwLjg2OCAxMS45NzctMTAuOTY0LjE0My0uMDgzIDEuNTU4LjYgMS44NjcuOTAyLjExOS4xMTUtLjggMS4wOTgtNS44MTcgNi4yMTgtMy4yNzcgMy4zNDUtNi4wMjEgNi4wOTUtNi4wOTcgNi4xMTItLjA3Ni4wMTYtLjU4Mi0uNDQyLTEuMTIzLTEuMDJ6TTguMzMzIDE3LjdjLS41MTEtLjUxNS0uODM1LS45Mi0uODAzLTEuMDAzLjA1OC0uMTUyIDYuNjkzLTUuNTE1IDYuODE3LTUuNTEuMTUzLjAwNSAxLjcxNCAxLjE5MSAxLjcxNCAxLjMwMiAwIC4xMTYtNi42NyA2LjA3My02LjggNi4wNzMtLjAzOCAwLS40NTYtLjM4OC0uOTI4LS44NjJ6TTUuOTEgMTUuMjI3Yy0uNC0uNDQ4LS42NTItLjgxLS41OTgtLjg2LjI4LS4yNiAzLjE2NC0yLjI2IDMuMjYtMi4yNi4xNTQuMDAyIDEuNTQ3IDEuMTk2IDEuNTQ3IDEuMzI3IDAgLjE2MS0zLjEyNCAyLjU2Ni0zLjMzNCAyLjU2Ni0uMSAwLS40OTQtLjM0OC0uODc1LS43NzN6bS0xLjk4OC0yLjA0Yy0uNTc0LS41OC0uNjQyLS42OS0uNTEyLS44MS4xODctLjE3NCA5LjM1Ny02LjA5NCA5LjU0NS02LjE2Mi4xNDYtLjA1MyAxLjQxNy43MTYgMS40MTcuODU4IDAgLjEwMi05LjQwMSA2LjY4NS05LjYzIDYuNzQ0LS4wOTEuMDIzLS40MzUtLjI0MS0uODItLjYzem02LjExNy0uOTM1Yy0uMzc5LS4zMTQtLjY4Ny0uNjI2LS42ODQtLjY5Mi4wMDItLjA2Ni4zMzctLjM1NC43NDMtLjY0LjQwNi0uMjg1IDIuMjI3LTEuNTg3IDQuMDQ2LTIuODk0IDEuODItMS4zMDcgMy4zODMtMi4zNzYgMy40NzQtMi4zNzYuMjQ1IDAgMS40ODUuNzE3IDEuNDQ1LjgzNS0uMDU3LjE3My04LjAxMiA2LjMzNi04LjE3OSA2LjMzNy0uMDg2IDAtLjQ2Ny0uMjU2LS44NDUtLjU3em0tNy45NjMtLjkyM2MtLjQ1Mi0uNDc4LS41MTgtLjU5My0uNC0uNzAxLjEwMy0uMDkzIDUuNzgzLTMuNDQ5IDYuNDctMy44MjEuMTE0LS4wNjIgMS4zMTguODA3IDEuMjguOTIyLS4wNS4xNS02LjQ1NiA0LjE3Mi02LjY0NSA0LjE3Mi0uMDkgMC0uNDA4LS4yNTctLjcwNS0uNTcyWm0xMy43MzUuMDM4Yy0uNDE2LS4yOTgtLjc3Mi0uNTktLjc5Mi0uNjUtLjAyOC0uMDgzIDMuNzQtMy4yMTUgNC41OTUtMy44MTguMTY2LS4xMTguMjk3LS4wNzkgMS4wMS4zMDEuNDUuMjQuODE4LjQ4NS44MTcuNTQ1LS4wMDIuMTUyLTQuNDg3IDQuMDk4LTQuNyA0LjEzNS0uMDk2LjAxNi0uNTE1LS4yMTQtLjkzLS41MTN6TS41NDcgOS43MDcgMCA5LjE1NmwuMjQzLS4xNThjLjEzMy0uMDg2IDIuODQxLTEuNTYzIDYuMDE4LTMuMjgybDUuNzc1LTMuMTI2LjU1My4yN2MuMzAzLjE1LjU1Mi4zMjIuNTUyLjM4NCAwIC4wODQtMTEuODc1IDcuMDE4LTEyLjAyIDcuMDE4LS4wMTUgMC0uMjc0LS4yNDktLjU3NC0uNTUzem04Ljg4LTIuNzljLS4yNjktLjItLjQ4Ny0uNDE4LS40ODctLjQ4M3MxLjA4My0uNzU1IDIuNDA2LTEuNTM0bDIuNDA1LTEuNDE3LjYxNy4zM2MuMzQuMTguNjE3LjM2My42MTcuNDA2IDAgLjEyMi00LjcxNSAzLjA3LTQuOTA0IDMuMDY3LS4wOTItLjAwMS0uMzg3LS4xNjctLjY1NS0uMzY4Wm00LjgxNi0uNjEyYy0uMzI1LS4yLS41ODktLjQxOC0uNTg4LS40ODQuMDAyLS4xMTIgMS42NC0xLjIwOSAxLjkwOS0xLjI3OS4xMjMtLjAzMiAxLjIyNi41NSAxLjMxNS42OTQuMDI3LjA0NC0uMDMxLjE1LS4xMjguMjM3LS4zMzMuMjk2LTEuNyAxLjIwMi0xLjgxIDEuMTk5LS4wNi0uMDAyLS4zNzQtLjE2Ny0uNjk4LS4zNjd6Ii8+PC9zdmc+\" x=\"0\" y=\"0\" width=\"24\" height=\"24\" preserveAspectRatio=\"xMidYMid meet\"/>", "logo-snowflake": "<image href=\"data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjMjlCNUU4IiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+U25vd2ZsYWtlPC90aXRsZT48cGF0aCBkPSJNMjQgMy40NTljMCAuNjQ2LS40MTggMS4xOC0xLjE0MSAxLjE4LS43MjMgMC0xLjE0Mi0uNTM0LTEuMTQyLTEuMTggMC0uNjQ3LjQxOS0xLjE4IDEuMTQyLTEuMTguNzIzIDAgMS4xNDEuNTMzIDEuMTQxIDEuMTh6bS0uMjI4IDBjMC0uNTMzLS4zOC0uOTUxLS45MTMtLjk1MXMtLjkxMy4zOC0uOTEzLjk1YzAgLjUzMy4zOC45NTIuOTEzLjk1Mi41NyAwIC45MTMtLjQxOS45MTMtLjk1MXptLTEuMzctLjUzM2guNDk1Yy4yNjYgMCAuNDU2LjE1Mi40NTYuMzggMCAuMTUzLS4wNzYuMjI5LS4xOS4zMDVsLjE5LjI2NnYuMDM4aC0uMjY2bC0uMTktLjI2NmgtLjIyOXYuMjY2aC0uMjY2em0uNDk1LjIyOGgtLjIyOXYuMjY3aC4yMjljLjExNCAwIC4xNTItLjAzOC4xNTItLjExNC4wMzgtLjA3Ny0uMDM4LS4xNTMtLjE1Mi0uMTUzek03LjYwMiAxMi40Yy4wMzgtLjE1MS4wNzYtLjMwNC4wNzYtLjQ1NiAwLS4xMTQtLjAzOC0uMjI4LS4wMzgtLjM0Mi0uMTE0LS4zNDMtLjMwNC0uNjQ3LS42NDYtLjgzOGwtNC44Ny0yLjc3N2MtLjY4NS0uMzgtMS41Ni0uMTUyLTEuOTQuNTMzLS4zODEuNjg1LS4xNTMgMS41Ni41MzIgMS45NGwyLjcwMSAxLjU2LTIuNzAxIDEuNTZjLS42ODUuMzgtLjkxMyAxLjI1Ni0uNTMzIDEuOTQuMzguNjg1IDEuMjU2LjkxNCAxLjk0LjUzM2w0LjgzMi0yLjc3N2MuMzQzLS4yNjcuNTcxLS41MzMuNjQ3LS44NzZ6bTEuMzMyIDIuNjI2Yy0uMjY2LS4wMzgtLjU3LjAzOC0uODM3LjE5bC00LjgzMiAyLjc3N2MtLjY4NS4zOC0uOTEzIDEuMjU2LS41MzIgMS45NC4zOC42ODYgMS4yNTUuOTE0IDEuOTQuNTMzbDIuNzAxLTEuNTZ2My4xMmMwIC44LjY0NyAxLjQwOCAxLjQ0NiAxLjQwOC43OTkgMCAxLjQwNy0uNjQ3IDEuNDA3LTEuNDA4di01LjU5MmMwLS43NjEtLjU3LTEuMzctMS4yOTMtMS40MDh6bTQuOTQ2LTYuMDg4Yy4yNjYuMDM4LjU3LS4wMzguODM3LS4xOWw0LjgzMi0yLjc3N2MuNjg1LS4zOC45MTMtMS4yNTYuNTMyLTEuOTQtLjM4LS42ODYtMS4yNTUtLjkxNC0xLjk0LS41MzNsLTIuNzAxIDEuNTZWMS45NzVjMC0uNzk5LS42NDctMS40MDgtMS40NDYtMS40MDgtLjc5OSAwLTEuNDQ2LjYwOS0xLjQ0NiAxLjQwOFY3LjUzYzAgLjc2LjYwOSAxLjM3IDEuMzMyIDEuNDA3ek0zLjI2NSA1Ljk3bDQuODMyIDIuNzc3Yy4yNjYuMTUyLjUzMy4xOS44MzcuMTkuNzIzLS4wMzggMS4zMzEtLjY4NCAxLjMzMS0xLjQwN1YxLjk3NWMwLS43OTktLjY0Ni0xLjQwOC0xLjQwNy0xLjQwOC0uNzk5IDAtMS40NDYuNjQ3LTEuNDQ2IDEuNDA4djMuMTJsLTIuNzAxLTEuNTZjLS42ODUtLjM4LTEuNTYtLjE1Mi0xLjk0LjUzMy0uNDE5LjY0Ni0uMTkgMS41MjEuNDk0IDEuOTAyem05LjA5MyA2LjAxMWEuNDEyLjQxMiAwIDAwLS4xMTQtLjI2NmwtLjU3LS41NzFhLjM0Ni4zNDYgMCAwMC0uMjY3LS4xMTQuNDEyLjQxMiAwIDAwLS4yNjYuMTE0bC0uNTcxLjU3YS40MTEuNDExIDAgMDAtLjExNC4yNjdjMCAuMDc2LjAzOC4xOS4xMTQuMjY3bC41Ny41N2EuMzQ1LjM0NSAwIDAwLjI2Ny4xMTRjLjA3NiAwIC4xOS0uMDM4LjI2Ni0uMTE0bC41NzEtLjU3YS40MTIuNDEyIDAgMDAuMTE0LS4yNjd6bTEuNTk4LjUzM0wxMS45NCAxNC41M2MtLjAzOS4wMzgtLjE1My4xMTQtLjIyOS4xMTRoLS42MDhhLjQxMS40MTEgMCAwMS0uMjY3LS4xMTRMOC44MiAxMi41MTRhLjQwOC40MDggMCAwMS0uMDc2LS4yMjl2LS42MDhjMC0uMDc2LjAzOC0uMTkuMTE0LS4yNjdsMi4wMTYtMi4wMTZhLjQxLjQxIDAgMDEuMjY3LS4xMTRoLjYwOGEuNDEuNDEgMCAwMS4yNjcuMTE0bDIuMDE2IDIuMDE2YS4zNDcuMzQ3IDAgMDEuMTE0LjI2N3YuNjA4Yy0uMDc2LjA3Ny0uMTE0LjE5LS4xOS4yMjl6bTUuNTkzIDUuNDRsLTQuODMyLTIuNzc3Yy0uMjY2LS4xNTItLjU3LS4xOS0uODM3LS4xNTItLjcyMy4wMzgtMS4zMzIuNjg0LTEuMzMyIDEuNDA4djUuNTU0YzAgLjguNjQ3IDEuNDA4IDEuNDA4IDEuNDA4Ljc5OSAwIDEuNDQ2LS42NDcgMS40NDYtMS40MDh2LTMuMTJsMi43IDEuNTZjLjY4Ni4zOCAxLjU2MS4xNTIgMS45NDEtLjUzMy40MTktLjY0Ni4xOS0xLjUyMS0uNDk0LTEuOTR6bTIuNTQ5LTcuNTMzbC0yLjcwMSAxLjU2IDIuNyAxLjU2Yy42ODYuMzguOTE0IDEuMjU2LjUzMyAxLjk0LS4zOC42ODUtMS4yNTUuOTEzLTEuOTQuNTMzbC00LjgzMi0yLjc3OGExLjY0NCAxLjY0NCAwIDAxLS42NDctLjc5OGMtLjAzNy0uMTUzLS4wNzYtLjMwNS0uMDc2LS40NTcgMC0uMTE0LjAzOS0uMjI4LjAzOS0uMzQyLjExNC0uMzQzLjM0Mi0uNjQ3LjY0Ni0uODM3bDQuODMyLTIuNzc4Yy42ODUtLjM4IDEuNTYtLjE1MiAxLjk0LjUzMy40NTcuNjA5LjE5IDEuNDg0LS40OTQgMS44NjQiLz48L3N2Zz4=\" x=\"0\" y=\"0\" width=\"24\" height=\"24\" preserveAspectRatio=\"xMidYMid meet\"/>", "logo-spark": "<image href=\"data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjRTI1QTFDIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+QXBhY2hlIFNwYXJrPC90aXRsZT48cGF0aCBkPSJNMTAuODEyIDBjLS40MjUuMDEzLS44NDUuMjE1LTEuMTk2LjYwNWEzLjU5MyAzLjU5MyAwIDAwLS40OTMuNzIyYy0uMzU1LjY2Ny0uNDI1IDEuNDE1LS41NTYgMi4xNDNhNTUxLjkgNTUxLjkgMCAwMC0uNzI2IDQuMDg3Yy0uMDI3LjE2LS4wOTYuMjI3LS4yNDQuMjczQzUuODMgOC4zODYgNC4wNiA4Ljk0IDIuMyA5LjUxNGMtLjM4Ny4xMjUtLjc3My4yODktMS4xMTQuNTA2LTEuMDQyLjY2NS0xLjE5NiAxLjc1My0uNDE1IDIuNzEuMzQ2LjQyMi43OS43MTUgMS4yODQuOTM2IDEuMS40OSAyLjIwMi45NzYgMy4zIDEuNDcuMDE5LjAxLjAzNi4wMTMuMDUzLjAxOWgtLjAwNGwxLjMwNi41MzVjMCAuMDIzLjAwMi4wNDUgMCAuMDczLS4yIDIuMDMtLjM5IDQuMDYzLS41OCA2LjA5NS0uMDQuNDE5LS4wMTIuODMxLjEzNCAxLjIzLjMxNy44NyAxLjA2NSAxLjE0OCAxLjg4MS43MDEuMzcyLS4yMDQuNjY2LS40OTcuOTM3LS44MTggMS4zNzItMS42MjMgMi43NDYtMy4yNDQgNC4xMTMtNC44NzIuMTExLS4xMzMuMjA1LS4xNS4zNjMtLjA5OC4zNDkuMTE3LjY5Ny4yMzEgMS4wNDUuMzQ3aC4wMDFjLjAyLjAxMi4wNDUuMDIuMDczLjAzbC4xNDIuMDQyYzEuMjQ4LjQxNiAyLjY4Ljc3NSAzLjkyOSAxLjE5LjQuMTMyLjYyMi4xNjQgMS4wNDUuMDk4LjMxMS0uMDQ4LjU5Mi0uMDYyLjgyOC0uMjM2LjYwMi0uMzMuOTk1LS45NTcuOTg4LTEuNjgyLS4wMDUtLjQyNy0uMTU0LS44MTMtLjM1LTEuMTg2LS44Mi0xLjU1Ni0xLjYzNy0zLjExMy0yLjQ2MS00LjY2Ni0uMDc4LS4xNDgtLjA3Ni0uMjQzLjAzNy0uMzc1IDEuMzgxLTEuNjE1IDIuNzU2LTMuMjM2IDQuMTMzLTQuODU1LjI3Mi0uMzIuNTEzLS42NTguNjUzLTEuMDU4LjMwOC0uODc4LS4wOS0xLjU3LTEtMS43NDFhMi43ODMgMi43ODMgMCAwMC0xLjIzNS4wNjljLTEuOTc0LjUyMS0zLjk0NyAxLjA0MS01LjkxOCAxLjU3LS4xNzUuMDQ3LS4yNi4wMTUtLjM1NS0uMTQ0YTM1My4wOCAzNTMuMDggMCAwMC0yLjQyMS00LjAxOCA0LjYxIDQuNjEgMCAwMC0uNjUyLS44NDljLS4zNzEtLjM3LS44MDItLjU0OS0xLjIyNy0uNTM2em0uMTcyIDMuNzAzYS41OTIuNTkyIDAgMDEuMTg5LjIxMWMuODcgMS40NDYgMS43NDIgMi44OSAyLjYwOSA0LjMzOC4wNy4xMTguMTM1LjE2LjI3Ny4xMjEgMS41MjUtLjQxIDMuMDUyLS44MTMgNC41NzktMS4yMTcuMzY3LS4wOTguNzM1LS4xOTMgMS4xMDMtLjI4OWEuMzk5LjM5OSAwIDAxLS4xLjJjLTEuMjU5IDEuNDgtMi41MTYgMi45NjItMy43NzkgNC40MzgtLjExLjEzLS4xMi4yMi0uMDQuMzcuOTM3IDEuODAzIDEuNzY4IDMuMzA5IDIuNDk4IDQuNzZsLTMuNjk2LTEuMDE5Yy0uNTM4LS4xOC0xLjA3Ny0uMzU4LTEuNjE1LS41MzktLjE2My0uMDU1LS4yNS0uMDMtLjM2LjEtMS4yNDggMS40ODgtMi41MDQgMi45Ny0zLjc1OSA0LjQ1NGEuMzk4LjM5OCAwIDAxLS4xOC4xMzJjLjAzNS0uMzc4LjA2OC0uNzU3LjEwNC0xLjEzNi4xNDktMS41NzIuMjk3LTMuMTQ0LjQ1MS00LjcxNi0uMDMtLjMxOC4xMTctLjQwNS0uMzIyLS41NDUtMS40OTMtLjU5My0zLjM0Ni0xLjMyMS00LjgxNi0xLjkwNWEuNTk1LjU5NSAwIDAxLjI0LS4xMzRjMS43OTctLjU3IDMuNTk1LTEuMTQgNS4zOTQtMS43MDUuMTI3LS4wNC4xOTktLjA5Mi4yMTEtLjIzMy4wMTMtLjE0OC4wNS0uMjk0LjA3Ni0uNDQxLjI0MS0xLjM2My40ODMtMi43MjYuNzI2LTQuMDg4LjA2OC0uMzg2LjE0LS43NzEuMjEtMS4xNTd6Ii8+PC9zdmc+\" x=\"0\" y=\"0\" width=\"24\" height=\"24\" preserveAspectRatio=\"xMidYMid meet\"/>", "logo-trino": "<image href=\"data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjREQwMEExIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+VHJpbm88L3RpdGxlPjxwYXRoIGQ9Ik0xNC4xMjQgMTYuODUyOWEuMTYxNS4xNjE1IDAgMSAxIC4xNTc2LjE2MTQuMTU3Ny4xNTc3IDAgMCAxLS4xNTc2LS4xNjE0em0tNS42MDctLjE1NzZhLjE2MTQuMTYxNCAwIDEgMCAwIC4zMjI4LjE2MTQuMTYxNCAwIDAgMCAwLS4zMjI4em0xMC4xMzQxLS42NjQ4djEuOTg2OWMtLjAzMS41Nzg4LS41MjQgMS4wMjM3LTEuMTAyOS45OTU0aC0uMzg0M2E1LjA1OTYgNS4wNTk2IDAgMCAxLTEuMTI5OCAxLjcxNzguMzE5Mi4zMTkyIDAgMCAwIDAgLjQ2NWwuMjM4Mi4yMTkxYS4zMDM2LjMwMzYgMCAwIDEgLjAzODUuNDMwNGMtMS4xMjYgMS4zODM1LTIuOTY2OSAyLjE1MjEtNS4wNDk4IDIuMTUyMWE2LjU3NSA2LjU3NSAwIDAgMS00LjgxOTItMS44OTg1Yy0uMDAyOS0uMDAzMi0uMDA1OS0uMDA2My0uMDA4Ny0uMDA5NmEuNjMwMi42MzAyIDAgMCAxIC4wNTQ4LS44ODk2Yy4xMzctLjEyNjUuMTM3MS0uMzQ2MiAwLS40NzI3YTQuOTQ0IDQuOTQ0IDAgMCAxLTEuMTI2LTEuNzE0aC0uMzQ5N2MtLjU3OTcuMDI4NC0xLjA3MzctLjQxNi0xLjEwNjgtLjk5NTR2LTEuOTg2OWMuMDM1MS0uNTc3OS41Mjg2LTEuMDIgMS4xMDY4LS45OTE1aC4yNzI4YTUuNzY0OCA1Ljc2NDggMCAwIDEgMi4wNzkxLTMuMDkzNmMtLjQyMjctMS4wOTkxLTEuMTUyOS0zLjI1NTEtMS4yMjYtNS4wMDc1QzYuMDIyOSA0LjQ3MDUgNi4yMTg5LjA3OCA3LjgyNTMuMDAxYzEuNjA2NC0uMDc2OCAxLjM3MTkgNC4wMjc1IDEuMDk5MSA2LjY5NDZhMzIuNzMyIDMyLjczMiAwIDAgMC0uMTIzIDQuNDUwMyA2Ljk5NCA2Ljk5NCAwIDAgMSAyLjQ4MjYtLjQzMDQgNy4yNDE0IDcuMjQxNCAwIDAgMSAxLjczNzEuMjA3NWMuMjYxNC0xLjI2ODIuODc2Mi0zLjU3NCAyLjAyOTItNS4xOTU4IDEuNjcxNy0yLjM1MiAzLjQzNTctNC43ODA4IDQuNjExNi00LjEwMDYgMS4xNzYuNjgwMi0uMzA3NCAzLjEzOTgtMS4zMjk3IDQuNDI3Mi0xLjAyMjIgMS4yODc0LTIuNzg2MiAzLjIwODktMy4zNzQyIDQuMjI3NC0uMjExNC4zODQzLS40MzA0LjgwMzItLjU5NTYgMS4xNTI5YTUuNzM3NSA1LjczNzUgMCAwIDEgMi45MTY5IDMuNjEyNWguMDczdi0yLjMwNThhLjMwNzUuMzA3NSAwIDAgMC0uMTgwNi0uMjg0NC45MTQ4LjkxNDggMCAwIDEtLjU1NzMtLjgxNDggMS4wMTg0IDEuMDE4NCAwIDAgMSAuOTA0NS0uOTA0NGMuNTU5My0uMDU5OCAxLjA2MS4zNDUyIDEuMTIwOC45MDQ0YS45MTg3LjkxODcgMCAwIDEtLjU1MzQuODE0OC4zMDc0LjMwNzQgMCAwIDAtLjE2OTEuMjg0NHYyLjE1MjJhLjMxMTMuMzExMyAwIDAgMCAuMTY5MS4yODA1Ljk3MjQuOTcyNCAwIDAgMSAuNTY0OC44NTd6bS0xLjAyMjItMy45NzM3YS40MzQ1LjQzNDUgMCAwIDAgLjQ2MTItLjQxNTEuNDE1MS40MTUxIDAgMSAwLS40NjEyLjQxNTF6bS0uNDIyNyAzLjQ3NzljLjA5NzguNDc5NC4xNDguOTY3Mi4xNDk4IDEuNDU2NXYuMzY1MWguNDExM2EuMzIyOC4zMjI4IDAgMCAwIC4zMjI4LS4zMTl2LTEuMDA2OWMtLjAxMTEtLjI5NjctLjI3MzMtLjUyNTYtLjU2ODgtLjQ5NTdoLS4zMTUxem0tMy43Mjc4LTQuNDgxLjYxMS4yMzgzYTM2LjYwNDYgMzYuNjA0NiAwIDAgMSAyLjM4MjgtMy44NjYxYzEuMjg3NC0xLjcyNTUgMi4zMzY1LTMuNTgxNyAxLjg3MTUtMy44Njk5LS40NjUtLjI4ODMtMS42MTc5IDEuMjI5Ny0yLjc3MDggMy4xMDlhMzQuODk3OCAzNC44OTc4IDAgMCAwLTIuMDk0NSA0LjM4ODd6bS00LjA1NDQuNjcyNi4wMTU0IDEuMzMzNWMtLjAwMzkuMjAwNy4xODgxLjM1ODcuMzg0My4zMTUyYTYuNDMxNyA2LjQzMTcgMCAwIDEgMS40NTY1LS4xNjUzIDUuOTk1IDUuOTk1IDAgMCAxIDEuNDUyNy4xNzI5Yy4xOTU2LjAzOTguMzg1My0uMTE1My4zODQzLS4zMTUxdi0xLjM0MTJhLjMxOS4zMTkgMCAwIDAtLjI0MjEtLjMxMTMgNi42NjQgNi42NjQgMCAwIDAtMS42MDI2LS4xODQ1IDYuNzA5MyA2LjcwOTMgMCAwIDAtMS42MDI1LjE4NDUuMzE4OC4zMTg4IDAgMCAwLS4yNDYuMzExM3ptMS43MDYzIDYuODYzN3YuMzg0M2EuNjg3OC42ODc4IDAgMCAxLS40OTk2LjI2OWMtLjMwNzQgMC0uNTM4LS40MTg5LS41MzgtLjQxODlhLjA3My4wNzMgMCAwIDAtLjEtLjAzMDdsLS4wMDI0LjAwMTNhLjA2OTMuMDY5MyAwIDAgMC0uMDI0NS4wOTQ3Yy4wMTE1LjAyMzEuMjgwNi40OTU3LjY2NDkuNDk1N2EuNzE0NC43MTQ0IDAgMCAwIC4zODQzLS4xMjY4LjMyNjcuMzI2NyAwIDAgMSAuMzYxMiAwIC44MzMyLjgzMzIgMCAwIDAgLjQ3MjcuMTM0NS45NTcuOTU3IDAgMCAwIC42NTcyLS40ODAzLjA2OTIuMDY5MiAwIDAgMC0uMDI2OS0uMDk2MS4wNjkyLjA2OTIgMCAwIDAtLjA5OTkuMDI2OWMwIC4wMjMxLS4yMTkxLjM4NDMtLjU0MTkuNDA3NGEuODAzNi44MDM2IDAgMCAxLS41NzY1LS4yNjl2LS4zODQzYS4zMTU0LjMxNTQgMCAwIDEgLjEyNjgtLjI1MzdjLjE5Ni0uMTQ5OS40MTUtLjM5NTguNDE1LS40OTE5YS41MzguNTM4IDAgMCAwLS41NzY0LS40MTg5Yy0uMzc2NiAwLS42NTMzLjI0OTgtLjY1MzMuNDU3MyAwIC4xMzQ1LjI1MzYuMzM4Mi40MjI3LjQ2MTJhLjMyMjYuMzIyNiAwIDAgMSAuMTM0Ni4yMzgzek03Ljc4MyAxMS42NDU1bC41NzY1LS4zMDc0Yy0uMDE5Mi0xLjEyNi0uMDM0Ni0zLjE0MzYgMC00LjU0MjUuMDUzOC0yLjAzNjguMTUzNy00LjU3MzItLjUyMjYtNC41NDYzUzYuNjg3NyA0LjIyODUgNi45NDkgNy4wMDdhMzMuMDU2MiAzMy4wNTYyIDAgMCAwIC44MzQgNC42Mzg1em0tMy4zMDUgNS4zOTE5YS4zMTkuMzE5IDAgMCAwIC4zMTkuMzE5aC4zOTk3YTMuMDQ2IDMuMDQ2IDAgMCAxIDAtLjM2NTEgNy41NDYgNy41NDYgMCAwIDEgLjE0NjEtMS40NTY1Yy0uMDQ5My4wMDAyLS4zNC4wMDA1LS4zODY2LS4wMDIxYS40ODgxLjQ4ODEgMCAwIDAtLjQ3ODEuNDk3OXYxLjAwNjh6bS45MTg0IDEuNDcxOGE1LjMyNTQgNS4zMjU0IDAgMCAxLS4xMjMtLjU1NzMuMzIyOC4zMjI4IDAgMCAwLS4zMTktLjI3MjhoLS40OTU3Yy4wMDA3LjAxNjMtLjAwMTUuMzQuMDAwOS4zNTVhLjUxODguNTE4OCAwIDAgMCAuNTUyNi40ODI3bC4zODQyLS4wMDc2em0xMC4xMjY1IDIuOTE3LS4wODg0LS4wODA3YS4zMjI5LjMyMjkgMCAwIDAtLjM4NDMtLjAyNjkgNi45ODIzIDYuOTgyMyAwIDAgMS0zLjgwNDYgMS4wMDY4IDYuOTk1IDYuOTk1IDAgMCAxLTMuNzkzMi0xLjAwNjguMzIyOC4zMjI4IDAgMCAwLS4zODQzLjAyNjlsLS4wODg0LjA4MDdhLjMxNTQuMzE1NCAwIDAgMCAwIC40NTczIDYuMDMwNSA2LjAzMDUgMCAwIDAgNC4yOTI3IDEuNTk4OCA2LjA0NTMgNi4wNDUzIDAgMCAwIDQuMjg4OS0xLjU5ODguMzE1LjMxNSAwIDAgMC0uMDM4NC0uNDU3M3ptMS40NDg4LTQuNDE1OGMwLTIuNDU1Ny0xLjE1MjktNC4zMjczLTMuMDI0NS01LjIyNjYtLjIwODEtLjEwMjItLjQ2NzMuMDU5NC0uNDY1LjI5MjF2MS4zMjk3YS4zMjY5LjMyNjkgMCAwIDAgLjIwMzcuMjk2YzEuNzMzMi43MTA5IDIuOTI4NCAyLjE4NjYgMi45Mjg0IDMuODc3NiAwIDIuMjcxMi0yLjE1NTkgMy44MDg1LTUuMzQxOSAzLjgwODUtMy4xODU5IDAtNS4zNDE5LTEuNTQxMS01LjM0MTktMy44MDg1IDAtMS42OTEgMS4xOTUyLTMuMTY2NyAyLjkyODQtMy44Nzc2YS4zMTkuMzE5IDAgMCAwIC4yMDM3LS4yOTZ2LTEuMzIyYy4wMDQ4LS4yMzE1LS4yNTM2LS4zOTYzLS40NjEyLS4yOTIxLTEuODg3Ljg4MzktMy4wMzk5IDIuNzY3LTMuMDM5OSA1LjIwNzMgMCAyLjk4OTkgMi4yODY2IDQuOTk2IDUuNzEwOCA0Ljk5NiAzLjQyODIuMDAwMSA1LjY5OTQtMi4wMDk4IDUuNjk5NC00Ljk4NDR6bS04LjYwODQtLjUzOGgtLjAwMzhhLjU4NDIuNTg0MiAwIDEgMCAuMDAzOCAwem01LjE2MTQuNTkxOWMuMDA2My4zMjI2LjI2MTUuNTc4OS41ODQuNTcyNWEuNTg0Mi41ODQyIDAgMSAwLS41ODQtLjU3MjV6bTQuNTY5Mi42MjI1aC0uNDk5NmEuMzIyNy4zMjI3IDAgMCAwLS4zMTUxLjI3MjhjLS4wMzQ2LjE3My0uMDc2OC4zNzY2LS4xMjY4LjU1NzMuMDE2My4wMDA3LjM4NjEtLjAwMTQuNDAxMi4wMDA5YS41MTg4LjUxODggMCAwIDAgLjUzNjYtLjUwMDRsLjAwMzctLjMzMDZ6Ii8+PC9zdmc+\" x=\"0\" y=\"0\" width=\"24\" height=\"24\" preserveAspectRatio=\"xMidYMid meet\"/>"};
+/* Language: English by default, Chinese with ?lang=zh (or the 中文 button, remembered per browser). */
+let LANG='en';
+try{const q=new URLSearchParams(location.search).get('lang');LANG=q||localStorage.getItem('deck-lang')||'en';}catch(e){}
+if(LANG!=='zh')LANG='en';
+document.documentElement.lang=LANG==='zh'?'zh-CN':'en';
+const ZH={}
+;
+/* patterns for numbers that are built while animating */
+const ZH_RE=[
+  [/^~(\d[\d.,]*[KkM]?) lines$/,'约 $1 行'],[/^(\d[\d.,]*[KkM]?) lines$/,'$1 行'],
+  [/^(\d[\d.,]*[KkM]?) core$/,'核心 $1'],[/^\((\d[\d.,]*[KkM]?) repo\)$/,'（仓库 $1）'],
+  [/^\((\d+) tools\)$/,'（$1 个工具）'],[/^event (\d+)$/,'事件 $1'],
+  [/^id (\d+) · parent (.+)$/,'id $1 · 父 $2'],[/^compacts at (.+)$/,'$1 时压缩'],
+  [/^(\d[\d.,]*k?) tokens$/,'$1 Token']];
+function T(s){
+  if(LANG!=='zh'||s==null)return s;s=String(s);const k=s.trim();if(k!==s&&Object.prototype.hasOwnProperty.call(ZH,k))return ZH[k];
+  if(Object.prototype.hasOwnProperty.call(ZH,s))return ZH[s];
+  for(const [re,r] of ZH_RE)if(re.test(s))return s.replace(re,r);
+  return s;}
+/* every SVG label goes through T(), including numbers and labels set during animation */
+{const d=Object.getOwnPropertyDescriptor(Node.prototype,'textContent');
+  Object.defineProperty(SVGTextElement.prototype,'textContent',{get(){return d.get.call(this);},set(v){d.set.call(this,T(v));},configurable:true});}
+/* rough text width: CJK glyphs are about 1em wide, Latin about 0.56em */
+function textW(s,size){let w=0;for(const ch of String(s))w+=/[　-鿿＀-￯]/.test(ch)?1:0.56;return w*size;}
+
+/* Waterline theme. Stage is an SVG, viewBox 1280 x 600.
+   Each slide sets a waterline WL: above it is sky (light), below it is sea (dark).
+   Small metadata lives above the water, the big mass of data files below.
+   Helpers pick light or dark colours by the y they are drawn at. */
+const NS='http://www.w3.org/2000/svg';
+const sv=document.getElementById('sv');
+const C={ink:'#123B5E',acc:'#2C79B8',mute:'#5E7C96',ice:'#9FD6F5',foam:'#EAF6FD',umute:'#BFE3F7',
+  hl:'#FFB547',hlInk:'#3A2A00',bad:'#FF7A6B',ok:'#4FD1A1',vio:'#B9A7F5',navy:'#0C2C4C'};
+const TH={font:'Nunito, "Noto Sans SC", sans-serif',mono:'"JetBrains Mono", monospace'};
+let WL=200;
+const U=y=>y>WL; // under water?
+const tc=y=>U(y)?C.foam:C.ink, mc=y=>U(y)?C.umute:C.mute, lc=y=>U(y)?C.ice:C.acc;
+const HL={new:C.hl,del:C.bad,ok:C.ok,vio:C.vio};
+
+function E(tag,a={},p){const e=document.createElementNS(NS,tag);for(const k in a){if(k==='text')e.textContent=a[k];else if(a[k]!==undefined&&a[k]!=='')e.setAttribute(k,a[k]);}(p||sv).appendChild(e);return e;}
+function G(p,x=0,y=0,o){const g=E('g',{},p);g._x=x;g._y=y;g._s=1;place(g);if(o!=null)g.style.opacity=o;return g;}
+function place(g){g.setAttribute('transform',`translate(${g._x} ${g._y}) scale(${g._s})`);}
+/* text: colour follows the water unless o.fill; y is the absolute y used to decide (o.at) */
+function txt(p,x,y,s,o={}){const at=o.at??y;return E('text',{x,y,'font-size':o.size||20,'font-weight':o.w||800,fill:o.fill||(o.dim?mc(at):tc(at)),'text-anchor':o.a||'middle','dominant-baseline':'central','font-family':o.mono?TH.mono:TH.font,text:s,opacity:o.op},p);}
+function ico(p,name,cx,cy,size,color,sw){if(name&&name.startsWith('logo-')){const g=E('g',{transform:`translate(${cx-size/2} ${cy-size/2}) scale(${size/24})`},p);g.innerHTML=ICONS[name]||'';return g;}
+  const g=E('g',{transform:`translate(${cx-size/2} ${cy-size/2}) scale(${size/24})`,fill:'none',stroke:color,'stroke-width':sw||2,'stroke-linecap':'round','stroke-linejoin':'round'},p);g.innerHTML=ICONS[name]||'';return g;}
+function defs(){
+  const d=E('defs');
+  const gr=(id,a,b,o1=1,o2=1)=>{const g=E('linearGradient',{id,x1:0,y1:0,x2:0,y2:1},d);E('stop',{offset:0,'stop-color':a,'stop-opacity':o1},g);E('stop',{offset:1,'stop-color':b,'stop-opacity':o2},g);};
+  gr('sky','#F5FBFF','#D3EAF9');gr('sea','#2C79B8','#0B2A48');gr('ice','#FFFFFF','#BFE3F7',.9,.2);
+  const mk={acc:C.acc,ice:C.ice,hl:C.hl,bad:C.bad,ok:C.ok,ink:C.ink,foam:C.foam,vio:C.vio,umute:C.umute};
+  for(const k in mk){const m=E('marker',{id:'ah-'+k,viewBox:'0 0 10 10',refX:7,refY:5,markerWidth:4.5,markerHeight:4.5,orient:'auto-start-reverse'},d);E('path',{d:'M0,0 L10,5 L0,10 z',fill:mk[k]},m);}
+  const s=E('filter',{id:'glow',x:'-30%',y:'-30%',width:'160%',height:'160%'},d);E('feDropShadow',{dx:0,dy:6,stdDeviation:7,'flood-color':'#0B2A48','flood-opacity':.18},s);
+}
+/* background: sky, sea, wave line; o.berg = [cx, tipTop, width] draws a faint iceberg */
+function scene(wl,o={}){
+  WL=wl;
+  if(wl>0)E('rect',{x:0,y:0,width:1280,height:wl,fill:'url(#sky)'});
+  if(wl<600)E('rect',{x:0,y:wl,width:1280,height:600-wl,fill:'url(#sea)'});
+  if(o.berg){const [cx,top,w]=o.berg,h=wl-top;
+    E('path',{d:`M${cx-w*.32},${wl} L${cx-w*.12},${top+h*.3} L${cx},${top} L${cx+w*.16},${top+h*.25} L${cx+w*.3},${wl} Z`,fill:'#fff',opacity:.95});
+    E('path',{d:`M${cx-w*.32},${wl} L${cx+w*.3},${wl} L${cx+w*.75},${wl+(600-wl)*.3} L${cx+w*.95},${wl+(600-wl)*.7} L${cx+w*.4},${590} L${cx-w*.5},${598} L${cx-w*1.05},${wl+(600-wl)*.6} L${cx-w*.75},${wl+(600-wl)*.2} Z`,fill:'url(#ice)',opacity:o.bergOp??.3});}
+  if(wl>0&&wl<600){let d=`M0,${wl}`;for(let x=0;x<1280;x+=80)d+=` q20,-7 40,0 t40,0`;E('path',{d,fill:'none',stroke:'#fff','stroke-width':3,opacity:.75});}
+}
+/* frosted card; o.hl in new|del|ok|vio outlines it; o.solid fills it with the highlight */
+function card(p,x,y,w,h,o={}){
+  const u=o.under??U(y+h/2),g=E('g',{},p);const hc=o.hl?HL[o.hl]:null;
+  const fill=o.solid?hc:(u?'rgba(255,255,255,.13)':'rgba(255,255,255,.9)');
+  g._r=E('rect',{x,y,width:w,height:h,rx:o.r??14,fill,stroke:hc||(u?'rgba(191,227,247,.65)':C.ice),'stroke-width':hc?3:1.6,filter:u||o.flat?'':'url(#glow)'},g);
+  return g;
+}
+/* file tile: card + icon + (mono) name, centred at cx,cy */
+function ftile(p,cx,cy,label,o={}){
+  const w=o.w||150,h=o.h||44,g=G(p,cx,cy,o.show?1:0),u=o.under??U(cy);
+  card(g,-w/2,-h/2,w,h,{...o,under:u,r:o.r??12});
+  const col=o.solid?C.hlInk:o.hl?HL[o.hl]:(u?C.umute:C.acc);
+  if(o.icon!==null)ico(g,o.icon||'file',-w/2+22,0,o.isz||20,col);
+  txt(g,o.icon===null?0:-w/2+40,0,label,{a:o.icon===null?'middle':'start',size:o.size||15,fill:o.solid?C.hlInk:o.hl?HL[o.hl]:(u?C.foam:C.ink),w:o.w800?800:700,mono:o.mono!==false});
+  g._w=w;g._h=h;return g;
+}
+/* round icon badge with a label under it */
+function node(p,cx,cy,iconName,label,o={}){
+  const r=o.r||40,g=G(p,cx,cy,o.show?1:0),u=o.under??U(cy);const hc=o.hl?HL[o.hl]:null;
+  E('circle',{cx:0,cy:0,r,fill:o.solid?(hc||C.acc):(u?'rgba(255,255,255,.14)':'#fff'),stroke:hc||(u?'rgba(191,227,247,.7)':C.ice),'stroke-width':hc?3.5:2,filter:u?'':'url(#glow)'},g);
+  const ic=o.solid?'#fff':hc||(u?C.foam:C.acc);
+  ico(g,iconName,0,0,o.isz||Math.round(r*1.05),ic,o.sw);
+  if(label)txt(g,0,r+(o.ly||22),label,{size:o.ls||18,at:cy+r+22,fill:o.lfill});
+  if(o.sub)txt(g,0,r+(o.ly||22)+22,o.sub,{size:14,w:700,dim:1,at:cy+r+44});
+  return g;
+}
+/* pill: kind 'hl' (orange), 'ink' (navy), 'bad', 'ok', 'frost' (default, follows water) */
+function pill(p,cx,cy,iconName,label,o={}){
+  const h=o.h||42,size=o.size||17,w=o.w||Math.round(textW(T(label),size)*(o.mono?1.08:1)+(iconName?h+16:30));
+  const g=G(p,cx,cy,o.show?1:0),u=o.under??U(cy),k=o.k||'frost';
+  const bg={hl:C.hl,ink:C.ink,bad:C.bad,ok:C.ok,vio:C.vio,acc:C.acc}[k];
+  const fg=k==='hl'?C.hlInk:k==='ok'?'#06372A':k==='frost'?(u?C.foam:C.ink):'#fff';
+  E('rect',{x:-w/2,y:-h/2,width:w,height:h,rx:h/2,fill:bg||(u?'rgba(255,255,255,.14)':'#fff'),stroke:bg?'none':(u?'rgba(191,227,247,.7)':C.ice),'stroke-width':1.6,filter:(!bg&&!u)?'url(#glow)':''},g);
+  let tx=0;if(iconName){ico(g,iconName,-w/2+h/2+4,0,Math.round(h*.48),k==='frost'?(u?C.ice:C.acc):fg);tx=h/2-2;}
+  txt(g,tx/2+(iconName?4:0),0,label,{size,fill:fg,w:800,mono:o.mono});
+  g._w=w;return g;
+}
+/* document card with a header (file name) and rows added by docLine */
+function doc(p,cx,cy,w,h,name,o={}){
+  const g=G(p,cx,cy,o.show?1:0),u=o.under??U(cy);const hc=o.hl?HL[o.hl]:(u?'rgba(159,214,245,.35)':C.acc);
+  card(g,-w/2,-h/2,w,h,{...o,under:u});
+  E('path',{d:`M${-w/2},${-h/2+38} v-24 a14,14 0 0 1 14,-14 h${w-28} a14,14 0 0 1 14,14 v24 z`,fill:hc},g);
+  const fg=o.hl==='new'?C.hlInk:'#fff';
+  ico(g,o.icon||'file-text',-w/2+22,-h/2+19,19,fg);
+  txt(g,-w/2+40,-h/2+20,name,{a:'start',size:o.nsize||16,fill:fg,w:800,mono:o.mono!==false});
+  g._lineY=-h/2+60;g._w=w;g._u=u;return g;
+}
+function docLine(A,g,label,o={}){
+  const y=g._lineY;g._lineY+=o.step||34;
+  const r=G(g,0,0,0);
+  E('rect',{x:-g._w/2+12,y:y-13,width:g._w-24,height:26,rx:8,fill:o.hl?HL[o.hl]:(g._u?'rgba(255,255,255,.12)':'#EAF4FC'),opacity:o.hl?.25:1},r);
+  if(o.icon)ico(r,o.icon,-g._w/2+28,y,15,g._u?C.ice:C.acc);
+  txt(r,-g._w/2+(o.icon?44:24),y,label,{a:'start',size:o.size||14,fill:o.hl?(g._u?HL[o.hl]:C.ink):(g._u?C.foam:C.ink),w:700,mono:o.mono});
+  return o.now?r:A.fade(r,1,260);
+}
+/* arrows: colour follows the water at the midpoint unless o.c */
+function line(p,d,k,o={}){const c=C[k]||k;return E('path',{d,fill:'none',stroke:c,'stroke-width':o.sw||4,'stroke-linecap':'round','stroke-dasharray':o.dash,'marker-end':o.noarrow?'':`url(#ah-${k})`,opacity:o.op??(o.hide?0:1)},p);}
+function arr(p,x1,y1,x2,y2,o={}){const k=o.c||(U((y1+y2)/2)?'ice':'acc');return line(p,`M${x1},${y1} L${x2},${y2}`,k,{hide:1,...o});}
+function carr(p,x1,y1,cx,cy,x2,y2,o={}){const k=o.c||(U((y1+y2)/2)?'ice':'acc');return line(p,`M${x1},${y1} Q${cx},${cy} ${x2},${y2}`,k,{hide:1,...o});}
+function badge(p,cx,cy,k,iconName,o={}){const g=G(p,cx,cy,0);const r=o.r||16;E('circle',{cx:0,cy:0,r,fill:HL[k]||C[k]||k},g);ico(g,iconName,0,0,r*1.15,k==='new'?C.hlInk:'#fff',2.4);return g;}
+function bignum(p,x,y,s,o={}){return txt(p,x,y,s,{size:o.size||60,w:900,a:o.a||'middle',fill:o.fill,at:o.at});}
+/* section label at the top-left of a row, e.g. "catalog" */
+function rowlab(p,x,y,s,o={}){return txt(p,x,y,s,{a:'start',size:o.size||17,w:900,fill:o.fill||(U(y)?C.umute:C.acc)});}
+/* short note in the corner that marks numbers as examples */
+function illus(p,s){const at=566;return txt(p,1262,at,s||'illustrative numbers',{a:'end',size:14,w:700,dim:1,op:.9});}
+/* wrap text into lines: by words in English, by characters in Chinese */
+function wrapLines(s,n){s=T(s);const out=[];if(LANG==='zh'){let ln='';for(const ch of (s.match(/[A-Za-z0-9.$_()\-]+ ?|./g)||[])){if(textW(ln+ch.trim(),1)>n/1.8&&!/^[，、。；：）》”]/.test(ch)){out.push(ln.trim());ln='';}ln+=ch;}if(ln.trim())out.push(ln.trim());}else{let ln='';for(const w of s.split(' ')){if((ln+' '+w).length>n){out.push(ln);ln=w;}else ln=ln?ln+' '+w:w;}out.push(ln);}return out;}
+function para(p,x,y,s,n,o={}){wrapLines(s,n).forEach((l,i)=>txt(p,x,y+i*(o.lh||24),l,{a:o.a||'middle',size:o.size||16,w:o.w||700,dim:o.dim,fill:o.fill,at:o.at}));}
+const fmt=v=>Math.round(v).toLocaleString('en-US');
+/* ---------- animation runner ---------- */
+const ABORT={};
+let SPEED=1;
+/* virtual clock: stops while paused, so every tween and wait freezes in place */
+let PAUSED=false,_vt=0,_vl=performance.now();
+function vnow(){const n=performance.now();if(!PAUSED)_vt+=n-_vl;_vl=n;return _vt;}
+function setPaused(p){vnow();PAUSED=!!p;_vl=performance.now();}
+const io=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2, lin=t=>t, outBack=t=>{const c=1.6;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2);};
+class Run{
+  constructor(){this.alive=true;}
+  wait(ms){return new Promise((res,rej)=>{const t0=vnow(),d=ms/SPEED;const f=()=>{if(!this.alive)return rej(ABORT);if(vnow()-t0>=d)return res();PAUSED?requestAnimationFrame(f):setTimeout(f,Math.min(50,Math.max(0,d-(vnow()-t0))));};f();});}
+  tw(ms,fn,ease=io){return new Promise((res,rej)=>{if(!this.alive)return rej(ABORT);const t0=vnow(),d=Math.max(1,ms/SPEED);const f=()=>{if(!this.alive)return rej(ABORT);const p=Math.max(0,Math.min(1,(vnow()-t0)/d));fn(ease(p));p<1?requestAnimationFrame(f):res();};requestAnimationFrame(f);});}
+  to(g,t,ms=500,ease){const s={x:g._x,y:g._y,s:g._s,o:g.style.opacity===''?1:+g.style.opacity};return this.tw(ms,p=>{if(t.x!=null)g._x=s.x+(t.x-s.x)*p;if(t.y!=null)g._y=s.y+(t.y-s.y)*p;if(t.s!=null)g._s=s.s+(t.s-s.s)*p;place(g);if(t.o!=null)g.style.opacity=s.o+(t.o-s.o)*p;},ease);}
+  fade(el,o=1,ms=350){const s=el.style.opacity===''?1:+el.style.opacity;return this.tw(ms,p=>el.style.opacity=s+(o-s)*p);}
+  attr(el,t,ms=500,ease){const s={};for(const k in t)s[k]=parseFloat(el.getAttribute(k))||0;return this.tw(ms,p=>{for(const k in t)el.setAttribute(k,s[k]+(t[k]-s[k])*p);},ease);}
+  count(el,a,b,ms,f=fmt,ease=lin){return this.tw(ms,p=>el.textContent=f(a+(b-a)*p),ease);}
+  async draw(path,ms=500){const L=path.getTotalLength(),m=path.getAttribute('marker-end'),da=path.getAttribute('stroke-dasharray');path.removeAttribute('marker-end');path.style.strokeDasharray=L;path.style.strokeDashoffset=L;path.style.opacity=1;path.setAttribute('opacity',1);await this.tw(ms,p=>path.style.strokeDashoffset=L*(1-p));path.style.strokeDasharray=da||'';path.style.strokeDashoffset=0;if(m)path.setAttribute('marker-end',m);}
+  async pop(g,ms=420){const s1=g._s||1;g._s=.6*s1;place(g);g.style.opacity=0;await this.tw(ms,p=>{g._s=s1*(.6+.4*p);place(g);g.style.opacity=Math.min(1,p*1.6);},outBack);}
+  async pulse(g,s=1.12){const s0=g._s;await this.to(g,{s:s0*s},200);await this.to(g,{s:s0},240);}
+  async press(g){ // push a clay block down onto its base
+    const b=g._b;if(!b)return this.pulse(g);const top=b._top,y0=+top.getAttribute('y'),dep=(+b._base.getAttribute('y'))-y0;
+    await this.tw(140,p=>top.setAttribute('y',y0+dep*.8*p));await this.tw(220,p=>top.setAttribute('y',y0+dep*.8*(1-p)));
+  }
+  along(g,pts,ms){ // move through a polyline of points
+    const seg=[];let L=0;for(let i=1;i<pts.length;i++){const d=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);seg.push(d);L+=d;}
+    return this.tw(ms,p=>{let t=p*L,i=0;while(i<seg.length-1&&t>seg[i]){t-=seg[i];i++;}const f=seg[i]?t/seg[i]:0;g._x=pts[i][0]+(pts[i+1][0]-pts[i][0])*f;g._y=pts[i][1]+(pts[i+1][1]-pts[i][1])*f;place(g);});
+  }
+}
+const all=(...ps)=>Promise.all(ps);
+const SLIDES=[];
+function slide(o){SLIDES.push(o);}
+
+/* ===== deck helpers ===== */
+/* frosted table: ws = column widths; returns rows (hidden until faded in) and column centres */
+function tbl(p,x,y,ws,head,rows,o={}){
+  const rh=o.rh||50,W=ws.reduce((a,b)=>a+b,0),H=rh*(rows.length+1)+8,g=G(p,0,0,o.show?1:0),u=U(y+H/2);
+  card(g,x,y,W,H,{under:u});
+  const cx=[];let acc=x;ws.forEach(w=>{cx.push(acc+w/2);acc+=w;});
+  head.forEach((h,i)=>txt(g,cx[i],y+rh/2+2,h,{size:o.hs||15,w:900,fill:u?C.ice:C.acc}));
+  E('line',{x1:x+12,y1:y+rh,x2:x+W-12,y2:y+rh,stroke:u?'rgba(191,227,247,.5)':C.ice,'stroke-width':1.5},g);
+  const rs=rows.map((r,j)=>{const rg=G(g,0,0,o.rowsShown?1:0),yy=y+rh*(j+1)+4;
+    E('rect',{x:x+8,y:yy+3,width:W-16,height:rh-6,rx:9,fill:u?'rgba(255,255,255,.08)':(j%2?'#F4F9FD':'#EAF4FC')},rg);
+    r.forEach((c,i)=>txt(rg,cx[i],yy+rh/2,c,{size:o.fs||15,w:700,mono:o.mono!==false,fill:u?C.foam:C.ink}));rg._y=yy+rh/2;return rg;});
+  return {g,rows:rs,cx,H,W,x,y};
+}
+/* a faint row of data files under the water, as a reminder of what sits below */
+function seabed(p,y,n=8,o={}){const g=G(p,0,0,0);const w=o.w||132,gap=o.gap||10,x0=640-(n*w+(n-1)*gap)/2+w/2;
+  for(let i=0;i<n;i++)ftile(g,x0+i*(w+gap),y,`f${i+1}.parquet`,{w,h:38,size:13,show:1,isz:17});
+  if(o.label)rowlab(g,30,y-40,o.label);return g;}
+
+/* ===== Basics ===== */
+slide({id:'cover',wl:360,berg:[640,175,260],title:'How Apache Iceberg Works',
+  sub:'An open table format: how a pile of files in object storage becomes a reliable table.',
+  cap:'Like an iceberg, the part you see is small: a small amount of metadata on top of a huge mass of data files. The rest of the deck shows how that small top part runs the whole table. Press → to start.',
+  async play(A){
+    const lg=G(sv,0,0,0);ico(lg,'logo-iceberg',78,78,84);
+    const t=G(sv,0,0,0);txt(t,138,62,'How Apache Iceberg Works',{a:'start',size:42,w:900});txt(t,140,106,'tables on object storage, one moving picture at a time',{a:'start',size:19,dim:1,w:700});
+    await A.fade(lg,1,400);await A.fade(t,1,400);
+    const eng=['logo-spark','logo-trino','logo-flink','logo-snowflake'];
+    const es=eng.map((ic,i)=>node(sv,150+i*110,260,ic,null,{r:34,isz:40}));
+    for(const e of es) await A.pop(e,240);
+    const ls=es.map((e,i)=>carr(sv,150+i*110+28,244,430,150,600,200,{dash:'3 9',sw:3,noarrow:1}));
+    await all(...ls.map(l=>A.draw(l,500)));
+    const top=G(sv,0,0,0);txt(top,790,250,'metadata',{a:'start',size:22,w:900});txt(top,790,280,'small, above the water',{a:'start',size:16,dim:1});
+    await A.fade(top,1,300);
+    const tiles=[[560,430,'f1.parquet'],[700,430,'f2.parquet'],[630,492,'f3.parquet'],[770,492,'f4.parquet']].map(([x,y,s])=>ftile(sv,x,y,s,{w:130,h:40,size:13}));
+    for(const f of tiles) A.pop(f,260);
+    await A.wait(300);
+    const bot=G(sv,0,0,0);txt(bot,900,430,'data files',{a:'start',size:22,w:900});txt(bot,900,460,'huge, below the water',{a:'start',size:16,dim:1});
+    await A.fade(bot,1,300);
+  }});
+
+slide({id:'problem',wl:230,title:'The problem: a table that is just folders',
+  sub:'Old-style (Hive) tables are directories. The folder layout is the table.',
+  cap:'To plan a query the engine must list folders, which is slow on object storage. A reader can see half of a write, because many files cannot be added in one step. And users must know the folder layout to filter well.',
+  async play(A){
+    const eng=node(sv,150,105,'server','query engine',{r:40});
+    const hms=node(sv,420,105,'database','Hive Metastore',{r:40,sub:'partition → folder'});
+    await A.pop(eng);await A.pop(hms);
+    const X=[300,640,980],D=['date=12-01/','date=12-02/','date=12-03/'];
+    const fs=X.map((x,i)=>pill(sv,x,300,'folder',D[i],{mono:1,size:15}));
+    for(const f of fs) await A.pop(f,220);
+    const files=[];X.forEach(x=>[-60,0,60].forEach(d=>{const g=G(sv,0,0,0);ico(g,'file',x+d,378,34,C.ice);files.push(g);}));
+    for(const f of files) A.fade(f,1,200);
+    const cnt=G(sv,0,0,0);const n=bignum(cnt,1060,92,'0',{size:54});txt(cnt,1060,140,'LIST calls',{size:17,dim:1});
+    await A.fade(cnt,1,250);
+    const pr=[];
+    for(let i=0;i<3;i++){const l=carr(sv,185,140,X[i]-120,190,X[i],276,{dash:'2 9',sw:3,c:'ice'});pr.push(l);await all(A.draw(l,380),A.count(n,i,i+1,380));}
+    const more=G(sv,0,0,0);txt(more,1060,182,'one per folder (illustrative count)',{size:14,dim:1,w:700});
+    await A.fade(more,1,250);await A.count(n,3,12000,1100);
+    for(const l of pr) A.fade(l,0,300);
+    // a writer adds three files, a reader sees two
+    const w=node(sv,1185,300,'pen-line','writer',{r:30,isz:28,ls:15});await A.pop(w);
+    const nf=[-60,0,60].map(d=>{const g=G(sv,0,0,0);ico(g,'file-plus',980+d,450,34,C.hl);return g;});
+    await A.fade(nf[0],1,250);await A.fade(nf[1],1,250);
+    const warn=pill(sv,600,452,'triangle-alert','a reader sees 2 of 3 new files',{k:'bad',size:16});await A.pop(warn);
+    await A.wait(500);await A.fade(nf[2],1,250);
+    const P=[['folder-tree','slow listing'],['ban','no atomic commit'],['eye','users must know the layout']];
+    const ps=P.map(([ic,l],i)=>pill(sv,260+i*380,545,ic,l,{size:16}));
+    for(const p of ps) await A.pop(p,260);
+  }});
+
+slide({id:'idea',wl:300,title:'The idea: track files, not folders',
+  sub:'Iceberg keeps an explicit list of every file in the table, inside metadata files.',
+  cap:'Engines read and write through one open spec, so Spark, Trino, Flink and others can share the same table. The data never leaves your object storage, and nothing needs a folder listing.',
+  async play(A){
+    const eng=['logo-spark','logo-trino','logo-flink','logo-snowflake'],nm=['Spark','Trino','Flink','Snowflake'];
+    const es=eng.map((ic,i)=>node(sv,330+i*207,62,ic,nm[i],{r:30,isz:36,ls:15,ly:16}));
+    for(const e of es) await A.pop(e,220);
+    const spec=G(sv,0,0,0);card(spec,240,150,800,96);ico(spec,'logo-iceberg',300,198,56);
+    txt(spec,345,182,'Iceberg table format',{a:'start',size:26,w:900});txt(spec,345,216,'an open spec: metadata that lists every file and its stats',{a:'start',size:16,dim:1,w:700});
+    await A.pop(spec);
+    const ls=es.map((e,i)=>arr(sv,330+i*207,118,330+i*207+(640-330-i*207)*.15,146,{sw:3}));
+    await all(...ls.map(l=>A.draw(l,280)));
+    const st=G(sv,0,0,0);rowlab(st,30,330,'object storage: S3, GCS, ADLS, HDFS');await A.fade(st,1,250);
+    const l2=arr(sv,640,250,640,355,{c:'hl'});await A.draw(l2,350);
+    const m=[['metadata.json','file-json'],['manifest list','list'],['manifest','list-checks']].map(([s,ic],i)=>ftile(sv,330+i*200,385,s,{w:180,icon:ic,mono:false,w800:1}));
+    for(const x of m) await A.pop(x,240);
+    const d=[];for(let i=0;i<6;i++)d.push(ftile(sv,265+i*150,480,`f${i+1}.parquet`,{w:136,h:40,size:13}));
+    for(const x of d) A.pop(x,200);
+    await A.wait(300);
+    const k=pill(sv,1060,385,'list','a file list, not a folder scan',{k:'hl',size:16});await A.pop(k);
+    const z=G(sv,0,0,0);txt(z,1060,440,'0 folder listings',{size:20,w:900});await A.fade(z,1,250);
+  }});
+
+slide({id:'layers',wl:200,berg:[640,78,180],bergOp:.25,title:'The layers, top to bottom',
+  sub:'Five kinds of files. Each layer points to the one below it.',
+  cap:'The catalog points to the current metadata file. It names the current snapshot, whose manifest list points to manifests, which list the data files and their stats. The metadata is small and sits on top; the data is the big mass below.',
+  async play(A){
+    const R=[[95,'catalog','name → pointer'],[150,'metadata file','schema, snapshots'],[250,'manifest list','one per snapshot'],[345,'manifests','file list + stats'],[460,'data files','your rows, in Parquet']];
+    const labs=R.map(([y,a,b])=>{const g=G(sv,0,0,0);rowlab(g,30,y,a);txt(g,1250,y,b,{a:'end',size:16,dim:1,w:700});return g;});
+    const cat=ftile(sv,330,95,'db.events',{w:190,icon:'book-open'});
+    const md=ftile(sv,330,150,'v3.metadata.json',{w:230,icon:'file-json'});
+    const ml=ftile(sv,330,250,'snap-3.avro',{w:190,icon:'list'});
+    const mf=[ftile(sv,230,345,'m1.avro',{w:150,icon:'list-checks'}),ftile(sv,530,345,'m2.avro',{w:150,icon:'list-checks'})];
+    const df=[];for(let i=0;i<6;i++)df.push(ftile(sv,260+i*140,460,`f${i+1}.parquet`,{w:128,h:40,size:13}));
+    await A.fade(labs[0],1,200);await A.pop(cat);
+    await A.fade(labs[1],1,200);let l=arr(sv,330,117,330,126,{sw:3});await A.draw(l,150);await A.pop(md);
+    await A.fade(labs[2],1,200);l=arr(sv,330,172,330,226);await A.draw(l,300);await A.pop(ml);
+    await A.fade(labs[3],1,200);
+    for(let i=0;i<2;i++){l=arr(sv,330+(i?40:-40),272,i?500:250,321);await A.draw(l,260);await A.pop(mf[i],240);}
+    await A.fade(labs[4],1,200);
+    for(let i=0;i<6;i++){const s=i<3?0:1;l=arr(sv,s?530:230,367,260+i*140,438,{sw:2.5,noarrow:1});A.draw(l,250);await A.pop(df[i],180);}
+    const sz=G(sv,0,0,0);
+    const b1=pill(sz,880,150,'file-json','kilobytes to megabytes',{size:15,h:36,show:1});
+    const b2=pill(sz,1110,540,'database','gigabytes to petabytes',{size:15,h:36,show:1});
+    await A.fade(sz,1,400);
+  }});
+
+/* ===== Anatomy ===== */
+slide({id:'catalog',wl:470,title:'Catalog: one pointer per table',
+  sub:'The catalog maps a table name to the location of its current metadata file.',
+  cap:'Its one hard job is to swap that pointer atomically. Common catalogs: the REST catalog (served by Polaris, Unity, Nessie, Gravitino and others), Hive Metastore, AWS Glue and JDBC. A commit never touches the data files below.',
+  async play(A){
+    const cat=node(sv,150,230,'book-open','catalog',{r:56,ls:20});
+    await A.pop(cat);
+    const rows=[['db.events','…/00003-a1f.metadata.json'],['db.users','…/00041-9c2.metadata.json'],['db.orders','…/00007-e55.metadata.json']];
+    const t=tbl(sv,320,90,[260,590],['table','pointer to the current metadata file'],rows,{rh:50,fs:16});
+    await A.fade(t.g,1,300);
+    for(const r of t.rows) await A.fade(r,1,220);
+    const l=carr(sv,210,215,260,160,312,166);await A.draw(l,350);
+    const at=pill(sv,150,350,'lock','atomic swap',{k:'ink',size:16});await A.pop(at);
+    await A.wait(300);
+    const sw=pill(sv,780,350,'refresh-cw','commit: 00003 → 00004',{k:'hl',size:17,h:46});await A.pop(sw);
+    const pt=t.rows[0].querySelectorAll('text')[1];
+    await A.fade(pt,0,200);pt.textContent='…/00004-7bd.metadata.json';pt.setAttribute('fill','#C77800');await A.fade(pt,1,250);
+    const ok=badge(sv,1188,t.rows[0]._y,'ok','check',{r:15});await A.pop(ok);
+    const K=[['globe','REST'],['database','Hive Metastore'],['cloud','AWS Glue'],['server','JDBC']];
+    const kg=G(sv,0,0,0);K.forEach(([ic,l],i)=>pill(kg,430+i*190,425,ic,l,{size:15,h:38,show:1}));
+    await A.fade(kg,1,350);
+    const sb=seabed(sv,540,8,{label:'data files: untouched by a commit'});await A.fade(sb,1,400);
+  }});
+
+slide({id:'metadata',wl:520,title:'Metadata file: the whole table state',
+  sub:'A JSON file with the schema, partition spec, properties and the list of snapshots.',
+  cap:'Metadata files are never edited. Each commit writes a new one (v1, v2, v3 …) and the catalog pointer moves to it. The old ones stay, which is what makes time travel possible.',
+  async play(A){
+    const olds=[0,1].map(i=>{const g=G(sv,0,0,0);card(g,36+i*44,120+i*44,170,320,{flat:1});txt(g,121+i*44,144+i*44,`v${i+1}.metadata.json`,{size:13,mono:1,dim:1});return g;});
+    for(const o of olds) await A.fade(o,1,220);
+    const p=pill(sv,470,36,'book-open','the catalog points here',{k:'ink',size:15,h:36});await A.pop(p);
+    const md=doc(sv,470,290,450,380,'v3.metadata.json',{icon:'file-json',nsize:17});
+    const l=arr(sv,470,56,470,96,{sw:3});await A.draw(l,200);
+    await A.pop(md);
+    const rows=[['columns-3','schema: 1 ts · 2 user · 3 amount'],['grid-3x3','partition spec: day(ts)'],['list','sort order, properties'],['camera','snapshots: 1, 2, 3'],['pointer','current-snapshot-id: 3']];
+    for(const [ic,s] of rows) await docLine(A,md,s,{icon:ic,size:15,step:58,mono:1});
+    const N=[['schema','columns tracked by id, not name'],['partition spec','how rows group into partitions'],['snapshots','every version of the table'],['current snapshot','what readers see now']];
+    const ng=N.map(([a,b],i)=>{const g=G(sv,0,0,0);txt(g,740,150+i*82,a,{a:'start',size:20,w:900});txt(g,740,178+i*82,b,{a:'start',size:16,dim:1,w:700});return g;});
+    for(const n of ng) await A.fade(n,1,240);
+    const sb=seabed(sv,562,8);await A.fade(sb,1,400);
+  }});
+
+slide({id:'manifestlist',wl:520,title:'Manifest list: the index of one snapshot',
+  sub:'Each snapshot has exactly one manifest list. Each row points to a manifest and summarizes it.',
+  cap:'Each row carries the partition range its manifest covers and how many files it added or removed. A reader can skip a whole manifest from this row alone, without opening it.',
+  async play(A){
+    const sn=node(sv,120,230,'camera','snapshot 3',{r:46});await A.pop(sn);
+    const rows=[['m1.avro','12-01 … 12-01','120','0'],['m2.avro','12-02 … 12-02','95','0'],['m3.avro','12-03 … 12-04','40','3']];
+    const t=tbl(sv,250,100,[220,260,200,200],['manifest','partition range','files added','files deleted'],rows,{rh:56,fs:16});
+    await A.fade(t.g,1,300);
+    const l=arr(sv,170,230,242,230);await A.draw(l,250);
+    for(const r of t.rows) await A.fade(r,1,240);
+    const hl=E('rect',{x:t.x+220+4,y:t.y+4,width:252,height:t.H-8,rx:12,fill:'none',stroke:C.hl,'stroke-width':4,opacity:0},t.g);await A.fade(hl,1,300);
+    const q=pill(sv,595,400,'search',"WHERE ts = '2026-12-03'",{k:'ink',mono:1,size:16});await A.pop(q);
+    await all(A.fade(t.rows[0],.3,300),A.fade(t.rows[1],.3,300));
+    const mk=[['x','del'],['x','del'],['check','ok']].map(([ic,k],i)=>badge(sv,1150,t.rows[i]._y,k,ic,{r:15}));
+    for(const m of mk) await A.pop(m,200);
+    const n=G(sv,0,0,0);bignum(n,560,472,'3 → 1',{size:44});txt(n,670,472,'manifests to open',{a:'start',size:17,dim:1});await A.fade(n,1,300);
+    const sb=seabed(sv,562,8);await A.fade(sb,1,400);
+  }});
+
+slide({id:'manifest',wl:520,title:'Manifest: data files plus their stats',
+  sub:'A manifest lists data files, each with its partition, row count and per-column min and max.',
+  cap:'These column stats let the engine skip files without reading them. Each entry is also marked ADDED, EXISTING or DELETED for the snapshot that wrote it.',
+  async play(A){
+    const rows=[['f7.parquet','12-03','1.2M','0','480'],['f8.parquet','12-03','0.9M','210','9,900'],['f9.parquet','12-03','1.1M','5','150']];
+    const t=tbl(sv,150,80,[230,170,140,200,200],['data file','partition','rows','amount min','amount max'],rows,{rh:56,fs:16});
+    await A.fade(t.g,1,300);
+    for(const r of t.rows) await A.fade(r,1,240);
+    const hl=E('rect',{x:t.x+540+4,y:t.y+4,width:392,height:t.H-8,rx:12,fill:'none',stroke:C.hl,'stroke-width':4,opacity:0},t.g);await A.fade(hl,1,300);
+    const q=pill(sv,640,365,'search','WHERE amount > 1000',{k:'ink',mono:1,size:17});await A.pop(q);
+    await all(A.fade(t.rows[0],.3,300),A.fade(t.rows[2],.3,300));
+    const mk=[['x','del'],['check','ok'],['x','del']].map(([ic,k],i)=>badge(sv,1118,t.rows[i]._y,k,ic,{r:15}));
+    for(const m of mk) await A.pop(m,200);
+    const notes=G(sv,0,0,0);txt(notes,1150,t.rows[0]._y,'max 480',{a:'start',size:14,dim:1});txt(notes,1150,t.rows[2]._y,'max 150',{a:'start',size:14,dim:1});await A.fade(notes,1,250);
+    const n=G(sv,0,0,0);bignum(n,560,440,'3 → 1',{size:44});txt(n,670,440,'files to read',{a:'start',size:17,dim:1});await A.fade(n,1,300);
+    const st=G(sv,0,0,0);[['ADDED','ok'],['EXISTING','frost'],['DELETED','bad']].forEach(([s,k],i)=>pill(st,420+i*220,560,null,s,{k,mono:1,size:14,h:34,show:1}));
+    await A.fade(st,1,300);
+  }});
+
+slide({id:'datafiles',wl:150,title:'Data files: written once, never edited',
+  sub:'Rows live in Parquet (or ORC, Avro) files. Iceberg never changes a file in place.',
+  cap:'A change adds new files and records which old files no longer count. Because files never change, a reader holding an older file list still gets a consistent answer.',
+  async play(A){
+    const top=pill(sv,640,70,'lock','files are immutable',{k:'ink',size:17});await A.pop(top);
+    const pq=node(sv,170,330,'logo-parquet','Parquet',{r:56,under:false,isz:64,lfill:C.foam});await A.pop(pq);
+    const f=G(sv,0,0,0);card(f,330,190,400,350);txt(f,530,218,'f8.parquet',{size:18,mono:1});
+    for(let r=0;r<3;r++){E('rect',{x:350,y:244+r*96,width:360,height:84,rx:12,fill:'rgba(255,255,255,.10)'},f);txt(f,410,286+r*96,`row group ${r+1}`,{size:14,dim:1});
+      ['ts','user','amount'].forEach((c,i)=>{E('rect',{x:480+i*76,y:256+r*96,width:66,height:60,rx:9,fill:'rgba(159,214,245,.28)'},f);txt(f,513+i*76,286+r*96,c,{size:13,mono:1});});}
+    await A.fade(f,1,400);
+    const u=pill(sv,1000,220,'pen-line','UPDATE 1 row',{k:'ink',size:16,under:false});await A.pop(u);
+    const old=ftile(sv,1000,300,'f8.parquet',{w:190});await A.pop(old);
+    const nw=ftile(sv,1000,420,'f10.parquet',{w:190,hl:'new',icon:'file-plus'});await A.pop(nw);
+    const x=E('line',{x1:915,y1:300,x2:1085,y2:300,stroke:C.bad,'stroke-width':5,'stroke-linecap':'round',opacity:0});await A.fade(x,1,250);
+    const g=G(sv,0,0,0);txt(g,1000,346,'no longer counted from snapshot 4',{size:14,fill:C.bad});txt(g,1000,466,'added in snapshot 4',{size:14,fill:C.hl});await A.fade(g,1,300);
+    const b=G(sv,0,0,0);txt(b,640,570,'older snapshots still list f8.parquet, so their readers keep working',{size:17,w:800});await A.fade(b,1,300);
+  }});
+
+/* ===== Reads ===== */
+slide({id:'readpath',wl:250,title:'Reading a table, step by step',
+  sub:'A query walks down the tree and never lists a folder.',
+  cap:'Catalog → current metadata file → current snapshot → its manifest list → the manifests that may match → only the data files that may match. After one catalog lookup, the planner reads three small metadata files, then only the data it needs.',
+  async play(A){
+    const q=pill(sv,1040,60,'search',"SELECT … WHERE ts = '12-03'",{k:'ink',mono:1,size:15});await A.pop(q);
+    const S=[[150,95,'db.events','book-open','catalog'],[380,175,'v3.metadata.json','file-json','metadata'],[610,310,'snap-3.avro','list','manifest list'],[840,400,'m3.avro','list-checks','manifest'],[1070,500,'f8.parquet','file','data file']];
+    const ghosts=G(sv,0,0,0);ftile(ghosts,840-180,400,'m1.avro',{w:150,show:1,icon:'list-checks'});ftile(ghosts,840-180,455,'m2.avro',{w:150,show:1,icon:'list-checks'});
+    [[880,500],[880,552]].forEach(([x,y],i)=>ftile(ghosts,x,y,`f${i+5}.parquet`,{w:150,h:38,size:13,show:1}));
+    ghosts.style.opacity=0;
+    const ts=S.map(([x,y,s,ic],i)=>ftile(sv,x,y,s,{w:i===1?210:170,icon:ic}));
+    const nums=S.map(([x,y],i)=>badge(sv,x-(i===1?105:85)-6,y-22,'acc',null,{r:14}));
+    nums.forEach((b,i)=>txt(b,0,0,String(i+1),{size:15,w:900,fill:'#fff'}));
+    const ls=S.map(([x,y,,,lab],i)=>{const g=G(sv,0,0,0);txt(g,x,y+(i<2?38:36),lab,{size:15,dim:1,w:800});return g;});
+    const dot=G(sv,150,95,0);E('circle',{r:11,fill:C.hl,stroke:'#fff','stroke-width':3},dot);
+    for(let i=0;i<S.length;i++){
+      if(i>0){const [x0,y0]=S[i-1],[x1,y1]=S[i];const l=carr(sv,x0+60,y0+22,x1-40,y0+20,x1-70,y1-22,{sw:3});A.draw(l,420);await A.along(dot,[[x0,y0],[x1-60,y0+10],[x1,y1]],420);}
+      else{await A.fade(dot,1,200);}
+      await all(A.pop(ts[i],260),A.pop(nums[i],260),A.fade(ls[i],1,260));
+      if(i===3)await A.fade(ghosts,.35,300);
+    }
+    const r=G(sv,0,0,0);bignum(r,170,420,'0',{size:58});txt(r,170,466,'folder listings',{size:17,dim:1});
+    txt(r,420,420,'3',{size:58,w:900});txt(r,420,466,'small metadata files read',{size:17,dim:1});
+    await all(A.fade(r,1,350),A.fade(dot,0,300));
+  }});
+
+slide({id:'prune-manifests',wl:220,title:'Skip 1: whole manifests, by partition',
+  sub:'The manifest list says which partitions each manifest covers. Most never get opened.',
+  cap:'With one manifest per day, a filter on the last three days opens 3 manifests out of 40. The engine learns this from one small file, the manifest list.',
+  async play(A){
+    const q=pill(sv,300,70,'search',"WHERE ts >= '2026-12-01'",{k:'ink',mono:1,size:16});await A.pop(q);
+    const s=pill(sv,300,140,'list','checks each manifest\'s partition range',{size:15});await A.pop(s);
+    const cnt=G(sv,0,0,0);const n=bignum(cnt,1040,90,'40',{size:60});txt(cnt,1040,145,'manifests to open',{size:17,dim:1});await A.fade(cnt,1,250);
+    const d0=new Date(2026,9,25);const ms=[];
+    for(let i=0;i<40;i++){const d=new Date(d0.getTime()+i*864e5);const lab=String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+      ms.push(ftile(sv,150+(i%10)*109,290+Math.floor(i/10)*68,lab,{w:98,h:44,size:14,icon:'list-checks',isz:16}));}
+    for(let i=0;i<40;i+=10){for(let j=0;j<10;j++)A.pop(ms[i+j],200);await A.wait(160);}
+    await A.wait(300);
+    const keep=new Set([37,38,39]);
+    const fades=[];for(let i=0;i<40;i++)if(!keep.has(i))fades.push(A.wait(i*18).then(()=>A.fade(ms[i],.18,300)));
+    await all(...fades,A.count(n,40,3,1000));
+    const hl=[37,38,39].map(i=>{const g=ms[i];const r=g.querySelector('rect');r.setAttribute('stroke',C.hl);r.setAttribute('stroke-width',3);return A.pulse(g,1.12);});
+    await all(...hl);
+    illus(sv);
+  }});
+
+slide({id:'prune-files',wl:220,title:'Skip 2: data files, by column stats',
+  sub:'Inside the few manifests left, each file\'s min and max decide whether to read it.',
+  cap:'A filter on a value column cannot use partitions, but min/max stats still rule out most files. Here 12 of 300 files can hold a match, so about 4% of the data is read.',
+  async play(A){
+    const q=pill(sv,300,70,'search','WHERE amount > 1000',{k:'ink',mono:1,size:16});await A.pop(q);
+    const s=pill(sv,300,140,'list-checks','checks each file\'s min / max',{size:15});await A.pop(s);
+    const cnt=G(sv,0,0,0);const n=bignum(cnt,900,90,'300',{size:60});txt(cnt,900,145,'files to read',{size:17,dim:1});
+    const pc=bignum(cnt,1140,90,'100%',{size:60});txt(cnt,1140,145,'of the bytes',{size:17,dim:1});await A.fade(cnt,1,250);
+    const cells=[];const keep=new Set([7,41,58,99,123,150,171,188,210,236,262,291]);
+    const g=G(sv,0,0,0);
+    for(let i=0;i<300;i++){const x=150+(i%30)*33,y=262+Math.floor(i/30)*30;const r=E('rect',{x,y,width:26,height:22,rx:5,fill:'rgba(191,227,247,.45)'},g);cells.push(r);}
+    await A.fade(g,1,500);
+    const fades=[];for(let c=0;c<30;c++){fades.push(A.wait(c*28).then(()=>{for(let r=0;r<10;r++){const i=r*30+c;if(!keep.has(i))cells[i].setAttribute('fill','rgba(191,227,247,.10)');else{cells[i].setAttribute('fill',C.hl);}}}));}
+    await all(...fades,A.count(n,300,12,1000),A.count(pc,100,4,1000,v=>Math.round(v)+'%'));
+    illus(sv);
+  }});
+
+/* ===== Writes ===== */
+slide({id:'commit',wl:230,title:'A commit in five steps',
+  sub:'Write new files bottom-up, then make them visible with one pointer swap.',
+  cap:'Steps 1 to 4 only add files nobody can see yet. Step 5, the atomic swap in the catalog, makes the whole change visible at once. Until then every reader still sees v3; after it, everyone sees v4.',
+  async play(A){
+    const cat=ftile(sv,130,70,'db.events',{w:170,icon:'book-open',show:1});
+    const v3=ftile(sv,340,165,'v3.metadata.json',{w:210,icon:'file-json',show:1});
+    const s3=ftile(sv,340,290,'snap-3.avro',{w:170,icon:'list',show:1});
+    const m1=ftile(sv,250,385,'m1.avro',{w:140,icon:'list-checks',show:1}),m2=ftile(sv,430,385,'m2.avro',{w:140,icon:'list-checks',show:1});
+    const old=[170,300,430,560].map((x,i)=>ftile(sv,x,485,`f${i+1}.parquet`,{w:122,h:40,size:13,show:1}));
+    const base=[[215,70,330,141],[340,187,340,266],[310,312,260,361],[370,312,420,361],[230,407,175,463],[270,407,300,463],[410,407,430,463],[450,407,555,463]].map(([a,b,c,d])=>{const l=arr(sv,a,b,c,d,{sw:3});l.setAttribute('opacity',.8);return l;});
+    const rd=pill(sv,130,130,'eye','readers see v3',{size:14,h:34,show:1});
+    const steps=['write data files','write a manifest','write a manifest list','write metadata v4','swap the pointer'];
+    const sp=steps.map((s,i)=>pill(sv,1085,300+i*54,null,`${i+1}  ${s}`,{w:290,size:15,h:40}));
+    sp.forEach(p=>A.fade(p,.45,300));await A.wait(300);
+    const on=async i=>{await A.fade(sp[i],1,200);const r=sp[i].querySelector('rect');r.setAttribute('stroke',C.hl);r.setAttribute('stroke-width',3);};
+    // 1 data files
+    await on(0);const f7=ftile(sv,720,485,'f7.parquet',{w:122,h:40,size:13,hl:'new'}),f8=ftile(sv,860,485,'f8.parquet',{w:122,h:40,size:13,hl:'new'});
+    await A.pop(f7);await A.pop(f8);await A.wait(700);
+    // 2 manifest
+    await on(1);const m3=ftile(sv,790,385,'m3.avro',{w:140,icon:'list-checks',hl:'new'});await A.pop(m3);
+    await all(A.draw(arr(sv,770,407,725,463,{c:'hl',sw:3}),250),A.draw(arr(sv,810,407,855,463,{c:'hl',sw:3}),250));await A.wait(700);
+    // 3 manifest list (reuses m1, m2)
+    await on(2);const s4=ftile(sv,690,290,'snap-4.avro',{w:170,icon:'list',hl:'new'});await A.pop(s4);
+    await all(A.draw(arr(sv,620,300,330,375,{c:'hl',sw:2.5,dash:'5 7'}),400),A.draw(arr(sv,650,312,500,370,{c:'hl',sw:2.5,dash:'5 7'}),400),A.draw(arr(sv,720,312,775,361,{c:'hl',sw:3}),300));await A.wait(700);
+    // 4 metadata
+    await on(3);const v4=ftile(sv,690,165,'v4.metadata.json',{w:210,icon:'file-json',hl:'new'});await A.pop(v4);
+    await A.draw(arr(sv,690,187,690,266,{c:'hl',sw:3}),300);
+    await A.wait(900);
+    // 5 swap
+    await on(4);
+    await A.fade(base[0],0,250);const nl=carr(sv,215,62,500,40,600,143,{c:'hl'});await A.draw(nl,450);
+    await A.pulse(cat,1.1);
+    const t=rd.querySelector('text');await A.fade(rd,0,150);t.textContent='readers see v4';await A.fade(rd,1,200);
+    const ok=badge(sv,800,143,'ok','check',{r:14});await A.pop(ok);
+  }});
+
+slide({id:'occ',wl:520,title:'Two writers at once: optimistic concurrency',
+  sub:'No locks while writing. The pointer swap is a compare-and-swap, and the loser retries.',
+  cap:'Both writers start from v3. A swaps first. B\'s swap expects v3 but finds v4, so it fails. B checks that A did not touch the same data, rebuilds its metadata on top of v4 and swaps again. Data files are never rewritten for a retry.',
+  async play(A){
+    const cat=node(sv,640,90,'book-open','catalog',{r:44});await A.pop(cat);
+    const cur=pill(sv,640,185,null,'current: v3',{k:'ink',size:17,w:170});await A.pop(cur);
+    const setCur=async s=>{const t=cur.querySelector('text');await A.fade(cur,.2,150);t.textContent=s;await A.fade(cur,1,200);await A.pulse(cur,1.1);};
+    const wa=node(sv,180,300,'pen-line','writer A',{r:38}),wb=node(sv,1100,300,'pen-line','writer B',{r:38});
+    await all(A.pop(wa),A.pop(wb));
+    const ra=carr(sv,600,110,300,120,200,252,{dash:'3 8',sw:3}),rb=carr(sv,680,110,980,120,1080,252,{dash:'3 8',sw:3});
+    await all(A.draw(ra,400),A.draw(rb,400));
+    const ba=pill(sv,180,390,null,'base v3',{size:14,h:32}),bb=pill(sv,1100,390,null,'base v3',{size:14,h:32});
+    await all(A.pop(ba),A.pop(bb));
+    await all(A.fade(ra,0,250),A.fade(rb,0,250));
+    // both write metadata
+    const ma=ftile(sv,370,300,'v4 (A)',{w:130,icon:'file-json',hl:'new',mono:false}),mb=ftile(sv,910,300,'v4 (B)',{w:130,icon:'file-json',hl:'new',mono:false});
+    await all(A.pop(ma),A.pop(mb));
+    // A swaps first
+    const ca=carr(sv,380,276,460,190,555,178,{c:'hl'});const la=pill(sv,430,225,null,'swap if still v3',{size:13,h:30});
+    await all(A.draw(ca,400),A.pop(la));
+    const okA=badge(sv,560,140,'ok','check',{r:16});await A.pop(okA);await setCur('current: v4');
+    // B fails
+    const cb=carr(sv,900,276,820,190,725,178,{c:'bad'});const lb=pill(sv,850,225,null,'swap if still v3',{size:13,h:30});
+    await all(A.draw(cb,400),A.pop(lb));
+    const xb=badge(sv,720,140,'del','x',{r:16});await A.pop(xb);
+    const f=pill(sv,1100,450,'triangle-alert','found v4: retry',{k:'bad',size:14,h:34});await A.pop(f);
+    await A.wait(500);
+    await all(A.fade(cb,0,250),A.fade(lb,0,250),A.fade(xb,0,250));
+    const chk=pill(sv,880,410,'search','did A change my rows? no',{size:14,h:34});await A.pop(chk);
+    const mb2=ftile(sv,910,350,'v5 (B on v4)',{w:170,icon:'file-json',hl:'new',mono:false});await A.fade(mb,.3,200);await A.pop(mb2);
+    const cb2=carr(sv,880,326,800,190,720,178,{c:'hl'});const lb2=pill(sv,820,250,null,'swap if still v4',{size:13,h:30});
+    await all(A.draw(cb2,400),A.pop(lb2));
+    const okB=badge(sv,720,140,'ok','check',{r:16});await A.pop(okB);await setCur('current: v5');
+    const n=G(sv,0,0,0);bignum(n,640,300,'1 retry',{size:40});txt(n,640,336,'0 data files rewritten',{size:16,dim:1});await A.fade(n,1,300);
+    const sb=seabed(sv,562,8);await A.fade(sb,1,400);
+  }});
+
+slide({id:'isolation',wl:300,title:'Readers never see half a change',
+  sub:'A query reads one snapshot from start to end, while writers keep committing.',
+  cap:'The long query started on snapshot 3 and reads only snapshot 3\'s files, even after snapshots 4 and 5 land. New queries pick up snapshot 5. This is snapshot isolation, and it needs no read locks.',
+  async play(A){
+    const T=[[260,'snapshot 3'],[640,'snapshot 4'],[1020,'snapshot 5']];
+    const tl=E('line',{x1:200,y1:80,x2:1080,y2:80,stroke:C.ice,'stroke-width':4,'stroke-linecap':'round',opacity:0});
+    const dots=T.map(([x,l])=>{const g=G(sv,x,80,0);E('circle',{r:16,fill:'#fff',stroke:C.acc,'stroke-width':4},g);txt(g,0,34,l,{size:16,at:114});return g;});
+    await A.fade(tl,1,300);await A.pop(dots[0]);
+    const old=[170,320,470].map((x,i)=>ftile(sv,x,430,`f${i+1}.parquet`,{w:136,h:40,size:13}));
+    for(const o of old) A.pop(o,220);
+    // long query bar
+    const bar=G(sv,0,0,0);E('rect',{x:200,y:180,width:880,height:44,rx:22,fill:'#fff',stroke:C.ice,'stroke-width':2},bar);
+    const prog=E('rect',{x:200,y:180,width:0,height:44,rx:22,fill:'#CDE6F7'},bar);
+    txt(bar,220,202,'long query, pinned to snapshot 3',{a:'start',size:16});
+    await A.fade(bar,1,300);
+    const rl=old.map((o,i)=>arr(sv,240+i*40,226,[170,320,470][i],408,{sw:2.5,c:'acc'}));
+    for(const l of rl) A.draw(l,300);
+    const grow=A.tw(5200,p=>prog.setAttribute('width',880*p));
+    await A.wait(900);
+    await A.pop(dots[1]);const n4=[680,830].map((x,i)=>ftile(sv,x,430,`f${i+4}.parquet`,{w:136,h:40,size:13,hl:'new'}));for(const f of n4) A.pop(f,240);
+    await A.wait(1200);
+    await A.pop(dots[2]);const n5=[980,1130].map((x,i)=>ftile(sv,x,430,`f${i+6}.parquet`,{w:136,h:40,size:13,hl:'new'}));for(const f of n5) A.pop(f,240);
+    await grow;
+    const ok=pill(sv,640,515,'circle-check','consistent answer from snapshot 3',{k:'ok',size:16});await A.pop(ok);
+    const nq=pill(sv,1020,250,'search','a new query sees snapshot 5',{size:14,h:34});await A.pop(nq);
+  }});
+
+slide({id:'reuse',wl:230,title:'Why commits are cheap',
+  sub:'A new snapshot reuses every manifest that did not change, and writes only what is new.',
+  cap:'Appending one file writes one data file, one manifest, one manifest list and one metadata file. The old manifests are shared by both snapshots, so commit cost depends on the change, not on the size of the table.',
+  async play(A){
+    const v3=ftile(sv,330,150,'v3.metadata.json',{w:210,icon:'file-json'}),v4=ftile(sv,800,150,'v4.metadata.json',{w:210,icon:'file-json',hl:'new'});
+    const s3=ftile(sv,330,290,'snap-3.avro',{w:170,icon:'list'}),s4=ftile(sv,800,290,'snap-4.avro',{w:170,icon:'list',hl:'new'});
+    const m1=ftile(sv,250,400,'m1.avro',{w:140,icon:'list-checks'}),m2=ftile(sv,450,400,'m2.avro',{w:140,icon:'list-checks'}),m3=ftile(sv,800,400,'m3.avro',{w:140,icon:'list-checks',hl:'new'});
+    const fs=[170,300,430,560].map((x,i)=>ftile(sv,x,500,`f${i+1}.parquet`,{w:122,h:40,size:13}));
+    const f7=ftile(sv,800,500,'f7.parquet',{w:122,h:40,size:13,hl:'new'});
+    await A.pop(v3);await A.draw(arr(sv,330,172,330,266),250);await A.pop(s3);
+    await all(A.draw(arr(sv,300,312,255,376),250),A.draw(arr(sv,360,312,445,376),250));await all(A.pop(m1),A.pop(m2));
+    for(const f of fs) A.pop(f,200);await A.wait(300);
+    for(const [a,b] of [[230,175],[270,300],[430,430],[470,555]])A.draw(arr(sv,a,422,b,478,{sw:2.5,noarrow:1}),200);
+    await A.wait(400);
+    await A.pop(f7);await A.pop(m3);await A.draw(arr(sv,800,422,800,478,{c:'hl',sw:3}),200);
+    await A.pop(s4);
+    await all(A.draw(arr(sv,740,300,330,385,{c:'hl',sw:2.5,dash:'5 7'}),450),A.draw(arr(sv,760,310,525,392,{c:'hl',sw:2.5,dash:'5 7'}),450),A.draw(arr(sv,800,312,800,376,{c:'hl',sw:3}),300));
+    const sh=pill(sv,560,345,'link','shared',{size:14,h:32});await A.pop(sh);
+    await A.pop(v4);await A.draw(arr(sv,800,172,800,266,{c:'hl'}),250);
+    const P=G(sv,0,0,0);bignum(P,1110,95,'4',{size:60});txt(P,1110,145,'files written',{size:17,dim:1});
+    txt(P,1110,300,'0',{size:60,w:900});txt(P,1110,350,'files rewritten',{size:17,at:350});await A.fade(P,1,350);
+  }});
+
+/* ===== Time travel ===== */
+/* the same five snapshots on every time-travel slide */
+const SNAPS=[['append','Mon 09:00',['f1']],['append','Tue 09:00',['f1','f2']],['overwrite','Wed 09:00',['f2','f3']],['delete','Thu 09:00',['f3']],['append','Fri 09:00',['f3','f4']]];
+const SX=[200,430,660,890,1120];
+function timeline(p,y,o={}){
+  const g=G(p,0,0,o.show?1:0);
+  E('line',{x1:140,y1:y,x2:1180,y2:y,stroke:C.ice,'stroke-width':4,'stroke-linecap':'round'},g);
+  const dots=SNAPS.map(([op,t],i)=>{const d=G(g,SX[i],y,1);E('circle',{r:17,fill:'#fff',stroke:C.acc,'stroke-width':4},d);txt(d,0,0,String(i+1),{size:15,w:900,fill:C.acc});
+    txt(d,0,-36,op,{size:16,w:900,at:y-36});if(!o.noTime)txt(d,0,36,t,{size:14,dim:1,w:700,at:y+36});return d;});
+  g._dots=dots;return g;
+}
+/* the files each snapshot sees, stacked under it */
+function stacks(p,y,o={}){
+  return SNAPS.map(([op,t,fs],i)=>{const g=G(p,0,0,o.show?1:0);const prev=i?SNAPS[i-1][2]:[];
+    fs.forEach((f,j)=>ftile(g,SX[i],y+j*50,`${f}.parquet`,{w:132,h:40,size:13,show:1,hl:!prev.includes(f)?'new':undefined}));return g;});
+}
+
+slide({id:'timeline',wl:300,title:'Snapshots: every commit is a table version',
+  sub:'Each commit adds a snapshot. Each snapshot is a complete list of the table\'s files at that moment.',
+  cap:'Append adds files, overwrite swaps some for others, delete removes some from the list. Files are shared between snapshots: f3 is written once and appears in snapshots 3, 4 and 5.',
+  async play(A){
+    const tl=timeline(sv,120);const ln=tl.firstChild;tl.style.opacity=1;tl._dots.forEach(d=>d.style.opacity=0);
+    ln.style.opacity=0;await A.fade(ln,1,300);
+    const st=stacks(sv,380);
+    for(let i=0;i<5;i++){await A.pop(tl._dots[i],280);await A.fade(st[i],1,260);}
+    const cur=pill(sv,1120,215,'pointer','current',{k:'ink',size:15,h:34});await A.pop(cur);
+    const n=G(sv,0,0,0);txt(n,30,340,'files each snapshot sees',{a:'start',size:16,w:900,fill:C.umute});await A.fade(n,1,250);
+  }});
+
+slide({id:'timetravel',wl:300,title:'Time travel: query an old snapshot',
+  sub:'Point the query at an older snapshot, by id or by time, and read the files it lists.',
+  cap:'VERSION AS OF picks a snapshot by id. TIMESTAMP AS OF picks the last snapshot committed at or before that time. Nothing is copied or restored: the old manifest list is simply read again. (Real snapshot ids are long numbers; 2 stands in for one here.)',
+  async play(A){
+    const tl=timeline(sv,120,{show:1});const st=stacks(sv,380,{show:1});st.forEach(s=>s.style.opacity=.3);
+    const ring=G(sv,SX[4],120,0);E('circle',{r:27,fill:'none',stroke:C.hl,'stroke-width':5},ring);
+    await A.pop(ring);st[4].style.opacity=1;
+    const q1=pill(sv,400,220,'search','FOR VERSION AS OF 2',{k:'ink',mono:1,size:16});await A.pop(q1);
+    await all(A.to(ring,{x:SX[1]},700),A.fade(st[4],.3,400));await A.fade(st[1],1,300);await A.pulse(st[1],1.06);
+    await A.wait(700);
+    await A.fade(q1,0,250);
+    const q2=pill(sv,880,220,'search',"FOR TIMESTAMP AS OF 'Wed 12:00'",{k:'ink',mono:1,size:16});await A.pop(q2);
+    const mark=G(sv,0,0,0);E('line',{x1:729,y1:90,x2:729,y2:150,stroke:C.hl,'stroke-width':3,'stroke-dasharray':'5 5'},mark);txt(mark,729,74,'Wed 12:00',{size:13,fill:'#C77800'});
+    await A.fade(mark,1,300);
+    await all(A.to(ring,{x:SX[2]},700),A.fade(st[1],.3,400));await A.fade(st[2],1,300);await A.pulse(st[2],1.06);
+    const n=pill(sv,660,555,null,'snapshot 3: last commit before Wed 12:00',{size:15,h:36});await A.pop(n);
+  }});
+
+slide({id:'branches',wl:360,title:'Rollback, tags and branches',
+  sub:'Snapshots are cheap to keep, so you can name them, move back to them, or write beside them.',
+  cap:'A tag keeps a snapshot by name. Rollback moves main back to an older snapshot; nothing is deleted. A branch takes writes off to the side: write, audit, then publish by moving main to the branch (write-audit-publish).',
+  async play(A){
+    const tl=timeline(sv,110,{show:1,noTime:1});
+    const ref=(x,y,label,k)=>pill(sv,x,y,k==='hl'?'git-branch':k==='vio'?'tag':'git-commit-horizontal',label,{k,size:15,h:34});
+    const main=ref(SX[4],175,'main','ink');await A.pop(main);
+    const tag=ref(SX[1],175,'tag: q4-report','vio');await A.pop(tag);
+    await A.wait(400);
+    const rb=pill(sv,1000,240,'rotate-ccw','rollback to 3',{size:15,h:36});await A.pop(rb);
+    await A.to(main,{x:SX[2]},800);
+    await all(A.fade(tl._dots[3],.35,300),A.fade(tl._dots[4],.35,300));
+    const kept=G(sv,0,0,0);txt(kept,1005,150,'4 and 5 still stored',{size:14,dim:1});await A.fade(kept,1,250);
+    await A.wait(500);await A.fade(rb,0,200);
+    // branch from 3
+    const bl=line(sv,`M${SX[2]},128 C${SX[2]},270 ${SX[2]+60},285 ${SX[2]+220},285`,'hl',{hide:1,sw:4,noarrow:1});await A.draw(bl,400);
+    const s6=G(sv,SX[2]+240,285,0);E('circle',{r:17,fill:'#fff',stroke:C.hl,'stroke-width':4},s6);txt(s6,0,0,'6',{size:15,w:900,fill:'#C77800'});await A.pop(s6);
+    const br=ref(SX[2]+240,330,'branch: audit','hl');await A.pop(br);
+    const ck=pill(sv,SX[2]+470,285,'list-checks','checks pass',{k:'ok',size:15,h:34});await A.pop(ck);
+    await A.wait(400);
+    await A.to(main,{x:SX[2]+240,y:240},800);
+    const pub=pill(sv,SX[2]+470,235,'check','publish: main → 6',{size:15,h:34});await A.pop(pub);
+    const sb=seabed(sv,470,8,{label:'all refs share the same data files'});await A.fade(sb,1,400);
+  }});
+
+slide({id:'expire',wl:300,title:'Expiring snapshots',
+  sub:'Old snapshots cost storage. Expiring them deletes the files that no snapshot needs anymore.',
+  cap:'Expiring snapshots 1 and 2 deletes f1, which only they used. f2 survives because snapshot 3 still lists it. After this, time travel reaches back to snapshot 3 only.',
+  async play(A){
+    const tl=timeline(sv,120,{show:1});const st=stacks(sv,380,{show:1});
+    const q=pill(sv,400,220,'trash-2',"expire_snapshots(older_than => 'Wed')",{k:'ink',mono:1,size:15});await A.pop(q);
+    await A.wait(300);
+    const xs=[0,1].map(i=>badge(sv,SX[i]+20,100,'del','x',{r:13}));
+    for(const x of xs) await A.pop(x,220);
+    await all(A.fade(tl._dots[0],.25,400),A.fade(tl._dots[1],.25,400),A.fade(st[0],.25,400),A.fade(st[1],.25,400));
+    // f1 is gone for good, f2 is kept by snapshot 3
+    const del=pill(sv,SX[0]+20,560,'trash-2','f1 deleted',{k:'bad',size:14,h:32});await A.pop(del);
+    const kp=pill(sv,SX[1]+20,560,'link','f2 kept: used by 3',{size:14,h:32});await A.pop(kp);
+    const win=G(sv,0,0,0);E('rect',{x:SX[2]-40,y:196,width:SX[4]-SX[2]+80,height:10,rx:5,fill:C.ok,opacity:.8},win);txt(win,(SX[2]+SX[4])/2,226,'time travel window: snapshots 3 to 5',{size:15,fill:'#13795B'});
+    await A.fade(win,1,350);
+  }});
+
+/* ===== Evolution ===== */
+slide({id:'schema',wl:330,title:'Schema evolution: columns have ids',
+  sub:'Iceberg tracks each column by a numeric id, not by its name or position.',
+  cap:'Rename, add, drop, reorder and widen types are metadata-only changes. Old files are read by column id: a renamed column is still found, and a column added later reads as null in old files. No data file is rewritten.',
+  async play(A){
+    const cols=[['1','ts','timestamp'],['2','user','string'],['3','amount','decimal']];
+    const t=tbl(sv,90,40,[80,200,180],['id','name','type'],cols.concat([['4','country','string']]),{rh:52,fs:16});
+    t.rows[3].style.opacity=0;await A.fade(t.g,1,300);for(const r of t.rows.slice(0,3)) await A.fade(r,1,200);
+    // old file in the water
+    const fileCard=(x,ids,name,hl)=>{const g=G(sv,0,0,0);card(g,x-170,400,340,140,{hl});txt(g,x,425,name,{size:15,mono:1,fill:hl?C.hl:undefined});
+      ids.forEach((id,i)=>{const cx=x-110+i*110;E('rect',{x:cx-45,y:448,width:90,height:72,rx:10,fill:'rgba(159,214,245,.28)'},g);txt(g,cx,472,'id '+id,{size:15,mono:1});txt(g,cx,500,'column',{size:12,dim:1});});return g;};
+    const f1=fileCard(330,['1','2','3'],'f1.parquet (old)');await A.fade(f1,1,300);
+    const ops=[['pencil','RENAME user → user_id'],['plus','ADD country'],['minus','DROP amount']];
+    const op=ops.map(([ic,s],i)=>pill(sv,900,80+i*62,ic,s,{k:'ink',mono:1,size:15}));
+    // rename
+    await A.pop(op[0]);
+    const nm=t.rows[1].querySelectorAll('text')[1];await A.fade(nm,0,150);nm.textContent='user_id';nm.setAttribute('fill','#C77800');await A.fade(nm,1,200);
+    const l1=carr(sv,t.cx[0],t.rows[1]._y+20,240,400,330,446,{c:'hl',sw:3});await A.draw(l1,400);
+    const f2=pill(sv,560,370,'check','id 2 still found',{k:'ok',size:14,h:32});await A.pop(f2);
+    // add
+    await A.pop(op[1]);await A.fade(t.rows[3],1,250);t.rows[3].querySelectorAll('text').forEach(x=>x.setAttribute('fill','#C77800'));
+    const nf=fileCard(890,['1','2','4'],'f9.parquet (new)','new');await A.fade(nf,1,300);
+    const nl=pill(sv,330,565,null,'id 4 missing → reads as null',{size:14,h:32});await A.pop(nl);
+    // drop
+    await A.pop(op[2]);
+    const st=E('line',{x1:100,y1:t.rows[2]._y,x2:540,y2:t.rows[2]._y,stroke:C.bad,'stroke-width':4,'stroke-linecap':'round',opacity:0});await A.fade(st,1,250);await A.fade(t.rows[2],.4,250);
+    const n=G(sv,0,0,0);bignum(n,1150,300,'0',{size:50,at:300});txt(n,1150,240,'files rewritten',{size:15,dim:1});await A.fade(n,1,300);
+  }});
+
+slide({id:'hidden',wl:380,title:'Hidden partitioning',
+  sub:'Partition by a transform of a column. Queries filter on the column itself.',
+  cap:'In a Hive-style table the partition is an extra column (dt) that writers must fill and readers must remember to filter on. Iceberg derives partition values from ts with a transform, so a plain filter on ts already skips the other days.',
+  async play(A){
+    const L=G(sv,0,0,0),R=G(sv,0,0,0);card(L,50,26,570,330);card(R,660,26,570,330);
+    txt(L,90,62,'Hive style',{a:'start',size:22,w:900});ico(R,'logo-iceberg',700,62,34);txt(R,728,62,'Iceberg',{a:'start',size:22,w:900});
+    const chips=(p,x0,arr2)=>arr2.map(([s,k],i)=>pill(p,x0+i*112,120,null,s,{mono:1,size:15,h:36,w:100,k,show:1}));
+    chips(L,140,[['ts'],['user'],['amount'],['dt','hl']]);chips(R,750,[['ts'],['user'],['amount']]);
+    txt(L,474,160,'extra column you must fill',{size:13,fill:'#C77800'});
+    const hp=pill(R,1100,120,'grid-3x3','day(ts)',{mono:1,size:15,h:36,show:1});hp.querySelector('rect').setAttribute('stroke-dasharray','5 5');hp.querySelector('rect').setAttribute('stroke',C.acc);
+    txt(R,1100,160,'hidden partition',{size:13,dim:1});
+    await A.fade(L,1,300);await A.fade(R,1,300);
+    const q='WHERE ts >= \'2026-12-01\'';
+    const ql=pill(sv,335,215,'search',q,{k:'ink',mono:1,size:15}),qr=pill(sv,945,215,'search',q,{k:'ink',mono:1,size:15});
+    await all(A.pop(ql),A.pop(qr));
+    const bl=pill(sv,335,275,'triangle-alert','scans every partition',{k:'bad',size:15,h:36});await A.pop(bl);
+    const bf=G(sv,0,0,0);txt(bf,335,320,"needs:  AND dt >= '2026-12-01'",{size:15,mono:1,fill:'#B94A41'});await A.fade(bf,1,250);
+    const br=pill(sv,945,275,'circle-check','reads only Dec 1 to today',{k:'ok',size:15,h:36});await A.pop(br);
+    const brn=G(sv,0,0,0);txt(brn,945,320,'partition values come from ts',{size:15,dim:1});await A.fade(brn,1,250);
+    const tf=G(sv,0,0,0);txt(tf,30,420,'transforms',{a:'start',size:17,w:900,fill:C.umute});
+    [['identity','identity(region)'],['time','year / month / day / hour (ts)'],['bucket','bucket(16, user_id)'],['truncate','truncate(4, sku)']].forEach(([a,b],i)=>pill(tf,[190,505,850,1110][i],480,null,b,{mono:1,size:14,h:38,show:1}));
+    await A.fade(tf,1,400);
+  }});
+
+slide({id:'partevo',wl:280,title:'Partition evolution: change the layout, keep the data',
+  sub:'Switch from monthly to daily partitions. Old files keep the old layout; new files use the new one.',
+  cap:'The metadata keeps every partition spec, and each data file records the spec it was written with. A query spanning both is planned per spec, so nothing is rewritten when the layout changes.',
+  async play(A){
+    const md=doc(sv,300,120,380,150,'metadata.json',{icon:'file-json'});await A.pop(md);
+    await docLine(A,md,'spec 0: month(ts)',{mono:1,size:15,icon:'grid-3x3',step:44});
+    const alt=pill(sv,860,80,'square-pen','REPLACE PARTITION FIELD month(ts) WITH day(ts)',{k:'ink',mono:1,size:14});await A.pop(alt);
+    await docLine(A,md,'spec 1: day(ts)   ← new',{mono:1,size:15,icon:'grid-3x3',hl:'new',step:44});
+    const lab=G(sv,0,0,0);txt(lab,30,320,'old files: one per month (spec 0)',{a:'start',size:16,w:900,fill:C.umute});txt(lab,690,320,'new files: one per day (spec 1)',{a:'start',size:16,w:900,fill:C.hl});await A.fade(lab,1,250);
+    const mo=['2026-09','2026-10','2026-11'].map((m,i)=>ftile(sv,120+i*185,390,m,{w:170,h:70,icon:'calendar',size:16}));
+    for(const m of mo) await A.pop(m,220);
+    const dy=[1,2,3,4,5,6].map((d,i)=>ftile(sv,720+i*88,390,'12-0'+d,{w:80,h:56,icon:null,size:14,hl:'new'}));
+    for(const d of dy) A.pop(d,180);
+    await A.wait(500);
+    const q=pill(sv,640,470,'search',"WHERE ts BETWEEN '2026-11-20' AND '2026-12-03'",{k:'ink',mono:1,size:15,under:false});await A.pop(q);
+    await all(A.fade(mo[0],.3,300),A.fade(mo[1],.3,300),A.fade(dy[3],.3,300),A.fade(dy[4],.3,300),A.fade(dy[5],.3,300));
+    await all(A.pulse(mo[2],1.08),A.pulse(dy[0]),A.pulse(dy[1]),A.pulse(dy[2]));
+    const n=G(sv,0,0,0);txt(n,330,545,'1 month file (spec 0)  +  3 day files (spec 1)',{size:16,w:800});txt(n,1000,545,'0 files rewritten',{size:18,w:900});
+    await A.fade(n,1,300);
+  }});
+
+/* ===== Deletes ===== */
+/* horizontal meter: label, fill 0..1, colour */
+function meter(p,x,y,label,frac,k,o={}){const g=G(p,0,0,o.show?1:0),w=o.w||220;
+  txt(g,x,y-20,label,{a:'start',size:15,w:800,dim:1});
+  E('rect',{x,y:y-8,width:w,height:16,rx:8,fill:U(y)?'rgba(255,255,255,.15)':'#E2EEF7'},g);
+  g._bar=E('rect',{x,y:y-8,width:0,height:16,rx:8,fill:C[k]||k},g);g._w=w;g._f=frac;return g;}
+async function fillMeter(A,m,ms=700){A.fade(m,1,200);await A.tw(ms,p=>m._bar.setAttribute('width',m._w*m._f*p));}
+/* a data file drawn as row stripes; returns {g, rows[]} */
+function rowsFile(p,x,y,w,h,name,n,o={}){const g=G(p,0,0,o.show?1:0);card(g,x,y,w,h,{hl:o.hl});txt(g,x+w/2,y+22,name,{size:15,mono:1,fill:o.hl?C.hl:undefined});
+  const rows=[];const rh=(h-56)/n;for(let i=0;i<n;i++)rows.push(E('rect',{x:x+16,y:y+44+i*rh,width:w-32,height:rh-3,rx:3,fill:'rgba(191,227,247,.35)'},g));return {g,rows};}
+const DEL='DELETE FROM events WHERE id = 42';
+
+slide({id:'cow',wl:230,title:'Deletes, way 1: copy-on-write',
+  sub:'To delete one row, write a new copy of its file without that row.',
+  cap:'Copy-on-write keeps reads simple and fast: every file is clean. The price is paid at write time, since changing one row rewrites a whole file. It suits rare, large batch updates.',
+  async play(A){
+    const q=pill(sv,330,80,'trash-2',DEL,{k:'ink',mono:1,size:15});await A.pop(q);
+    const wm=meter(sv,820,70,'write cost',.9,'bad'),rm=meter(sv,820,140,'read cost',.15,'ok');
+    const f=rowsFile(sv,140,280,380,270,'f8.parquet',16);await A.fade(f.g,1,300);
+    f.rows[6].setAttribute('fill',C.bad);await A.pulse(f.g,1.02);
+    const a=arr(sv,540,415,720,415,{c:'hl'});await A.draw(a,350);
+    const n=rowsFile(sv,740,280,380,270,"f8'.parquet  (new)",15,{hl:'new'});
+    const cnt=G(sv,0,0,0);const c=bignum(cnt,630,350,'0',{size:28,fill:C.hl});txt(cnt,630,380,'rows copied',{size:14,fill:C.umute});
+    await A.fade(cnt,1,200);
+    n.rows.forEach(r=>r.style.opacity=0);await A.fade(n.g,1,250);
+    await all(A.count(c,0,999999,1400),...n.rows.map((r,i)=>A.wait(i*80).then(()=>A.fade(r,1,150))));
+    await A.fade(f.g,.35,300);
+    await fillMeter(A,wm);await fillMeter(A,rm);
+  }});
+
+slide({id:'mor',wl:230,title:'Deletes, way 2: merge-on-read',
+  sub:'Leave the data file alone. Write a small delete file, and let readers skip the deleted rows.',
+  cap:'A position delete names a file and a row number, so the writer must find the row first. An equality delete just says "id = 42", which is cheap to write (handy for streaming upserts) but makes every reader compare rows. Both are merged away later by compaction.',
+  async play(A){
+    const q=pill(sv,330,80,'trash-2',DEL,{k:'ink',mono:1,size:15});await A.pop(q);
+    const wm=meter(sv,820,70,'write cost',.2,'ok'),rm=meter(sv,820,140,'read cost',.55,'hl');
+    const f=rowsFile(sv,80,280,300,270,'f8.parquet',16);await A.fade(f.g,1,300);
+    const pd=doc(sv,630,340,360,100,'position delete',{hl:'new',mono:false,icon:'file-minus',show:0});await A.pop(pd);
+    await docLine(A,pd,'f8.parquet, row 41',{mono:1,size:14});
+    const ed=doc(sv,630,490,360,100,'equality delete',{hl:'vio',mono:false,icon:'file-minus'});await A.pop(ed);
+    await docLine(A,ed,'id = 42',{mono:1,size:14});
+    const rd=node(sv,1080,410,'eye','reader',{r:40,sub:'merges while reading'});await A.pop(rd);
+    const l1=arr(sv,385,400,1030,410,{sw:3}),l2=arr(sv,815,340,1040,395,{c:'hl',sw:3}),l3=arr(sv,815,490,1040,428,{c:'vio',sw:3});
+    await all(A.draw(l1,400),A.draw(l2,400),A.draw(l3,400));
+    f.rows[6].setAttribute('fill',C.bad);f.rows[6].style.opacity=.5;
+    const sk=pill(sv,1080,525,'eye','id 42 skipped',{size:14,h:32});await A.pop(sk);
+    await fillMeter(A,wm);await fillMeter(A,rm);
+  }});
+
+slide({id:'dv',wl:230,title:'Deletes, way 3: deletion vectors (format v3)',
+  sub:'One compact bitmap per data file marks its deleted rows. The bitmaps are stored in Puffin files.',
+  cap:'Deletion vectors keep merge-on-read cheap to write and make it cheap to read: a reader loads one small bitmap per file instead of scanning delete files. In format v3 they replace position delete files.',
+  async play(A){
+    const v=pill(sv,200,80,'sparkles','format v3',{k:'hl',size:16});await A.pop(v);
+    const q=pill(sv,520,80,'trash-2','DELETE … WHERE …',{k:'ink',mono:1,size:15});await A.pop(q);
+    const wm=meter(sv,820,70,'write cost',.2,'ok'),rm=meter(sv,820,140,'read cost',.25,'ok');
+    const files=['f7.parquet','f8.parquet','f9.parquet'].map((s,i)=>ftile(sv,170,320+i*85,s,{w:170}));
+    for(const f of files) await A.pop(f,220);
+    const pf=G(sv,0,0,0);card(pf,330,268,520,280,{hl:'new'});ico(pf,'file-stack',360,294,20,C.hl);txt(pf,380,294,'deletes.puffin',{a:'start',size:15,mono:1,fill:C.hl});
+    await A.fade(pf,1,300);
+    const marks=[[3,11],[0,7,15,16],[9]];
+    for(let i=0;i<3;i++){const g=G(sv,0,0,0);for(let b=0;b<20;b++)E('rect',{x:360+b*23,y:308+i*85,width:18,height:24,rx:4,fill:marks[i].includes(b)?C.bad:'rgba(191,227,247,.35)'},g);
+      const l=arr(sv,258,320+i*85,350,320+i*85,{sw:2.5,noarrow:1});A.draw(l,200);await A.fade(g,1,300);}
+    const rd=node(sv,1060,405,'eye','reader',{r:40,sub:'one bitmap per file'});await A.pop(rd);
+    await A.draw(arr(sv,858,405,1012,405),350);
+    await fillMeter(A,wm);await fillMeter(A,rm);
+  }});
+
+slide({id:'choose',wl:540,title:'Choosing a delete strategy',
+  sub:'Pay at write time or at read time. Compaction moves the cost back off the reads.',
+  cap:'Copy-on-write for rare, large updates that are read a lot. Merge-on-read for frequent small changes and streaming upserts, with regular compaction. On format v3 tables, deletion vectors are the default way to do merge-on-read.',
+  async play(A){
+    const ox=200,oy=470,W=760,H=380;
+    const ax=G(sv,0,0,0);E('line',{x1:ox,y1:oy,x2:ox+W,y2:oy,stroke:C.ink,'stroke-width':3},ax);E('line',{x1:ox,y1:oy,x2:ox,y2:oy-H,stroke:C.ink,'stroke-width':3},ax);
+    txt(ax,ox+W/2,oy+34,'write cost →',{size:16,dim:1});const yl=txt(ax,ox-40,oy-H/2,'read cost →',{size:16,dim:1});yl.setAttribute('transform',`rotate(-90 ${ox-40} ${oy-H/2})`);
+    txt(ax,ox+10,oy+16,'low',{a:'start',size:13,dim:1});txt(ax,ox+W,oy+16,'high',{a:'end',size:13,dim:1});
+    await A.fade(ax,1,350);
+    const P=[[.85,.12,'copy-on-write','bad'],[.32,.5,'position deletes','hl'],[.12,.85,'equality deletes','vio'],[.18,.25,'deletion vectors (v3)','ok']];
+    for(const [x,y,l,k] of P){const g=G(sv,ox+x*W,oy-y*H,0);E('circle',{r:16,fill:C[k]||HL[k],stroke:'#fff','stroke-width':3},g);txt(g,24,0,l,{a:'start',size:17,w:900});await A.pop(g,300);}
+    const cp=arr(sv,ox+.5*W,oy-.45*H,ox+.5*W,oy-.16*H,{c:'acc',dash:'6 8',sw:3});await A.draw(cp,400);
+    const t=pill(sv,ox+.5*W,oy-.08*H,'combine','after compaction',{size:14,h:32});await A.pop(t);
+    illus(sv,'rough guide, not a benchmark');
+  }});
+
+/* ===== Streaming ===== */
+/* a Kafka-style log: numbered event boxes left to right; returns {g, boxes, add()} */
+function tape(p,x0,y,n,start,o={}){const g=G(p,0,0,o.show?1:0),bw=o.bw||54,step=bw+8,boxes=[];
+  const mk=(i,show)=>{const b=G(g,x0+i*step,y,show?1:0);E('rect',{x:-bw/2,y:-21,width:bw,height:42,rx:9,fill:'#fff',stroke:C.ice,'stroke-width':1.6},b);txt(b,0,0,String(start+i),{size:13,mono:1,fill:C.acc,w:800});return b;};
+  for(let i=0;i<n;i++)boxes.push(mk(i,true));
+  g._add=()=>{const b=mk(boxes.length,false);boxes.push(b);return b;};g._boxes=boxes;g._step=step;return g;}
+
+slide({id:'stream-table',wl:300,title:'A stream and a table: two views of the same data',
+  sub:'A Kafka topic is a log of events as they happen. An Iceberg table is everything that has happened.',
+  cap:'Streams are fresh but short: milliseconds of delay, days of retention, read by offset. Tables are complete but a little behind: minutes of delay, years of history, read with SQL. The interesting part is the bridge between them.',
+  async play(A){
+    const kf=node(sv,90,140,'logo-kafka',null,{r:38,isz:44});await A.pop(kf);
+    const lb=G(sv,0,0,0);rowlab(lb,170,80,'stream: a Kafka topic');await A.fade(lb,1,200);
+    const t=tape(sv,175,140,9,1001);await A.fade(t,1,300);
+    for(let i=0;i<3;i++){const b=t._add();await A.pop(b,220);}
+    const hot=G(sv,0,0,0);txt(hot,1010,110,'fresh',{a:'start',size:22,w:900});txt(hot,1010,140,'milliseconds behind',{a:'start',size:15,dim:1});txt(hot,1010,164,'days of retention, read by offset',{a:'start',size:15,dim:1});
+    await A.fade(hot,1,300);
+    const tb=G(sv,0,0,0);card(tb,175,370,720,190);ico(tb,'logo-iceberg',210,400,30);txt(tb,236,400,'table: Iceberg',{a:'start',size:17,w:900});
+    for(let r=0;r<5;r++)E('rect',{x:195,y:428+r*25,width:680,height:19,rx:5,fill:'rgba(191,227,247,'+(.18+r*.05)+')'},tb);
+    await A.fade(tb,1,400);
+    const cold=G(sv,0,0,0);txt(cold,1010,420,'complete',{a:'start',size:22,w:900});txt(cold,1010,450,'minutes behind',{a:'start',size:15,dim:1});txt(cold,1010,474,'years of history, read with SQL',{a:'start',size:15,dim:1});
+    await A.fade(cold,1,300);
+    const br=arr(sv,560,170,560,360,{c:'hl',dash:'6 8'});await A.draw(br,450);
+    const q=pill(sv,560,300,'link','how do they meet?',{k:'hl',size:16});await A.pop(q);
+  }});
+
+slide({id:'stream-sink',wl:250,title:'Streaming into Iceberg: one commit per checkpoint',
+  sub:'A streaming job writes Parquet files all the time, but commits them only when a checkpoint completes.',
+  cap:'Files written between checkpoints stay invisible. When Flink completes a checkpoint, the sink commits them as one snapshot, tied to that checkpoint, so each event lands exactly once. Commit more often for a fresher table, at the price of more small files and snapshots.',
+  async play(A){
+    const kf=node(sv,80,95,'logo-kafka',null,{r:32,isz:38});await A.pop(kf);
+    const t=tape(sv,150,95,5,2001);await A.fade(t,1,300);
+    const fl=node(sv,640,95,'logo-flink','Flink',{r:40,isz:46,sub:'Iceberg sink'});await A.pop(fl);
+    const ring=E('circle',{cx:640,cy:95,r:50,fill:'none',stroke:C.hl,'stroke-width':6,'stroke-linecap':'round',transform:'rotate(-90 640 95)',opacity:0});
+    const RL=2*Math.PI*50;ring.style.strokeDasharray=RL;ring.style.strokeDashoffset=RL;
+    const cl=G(sv,0,0,0);txt(cl,640,22,'checkpoint',{size:14,fill:'#C77800',w:900});
+    const snl=G(sv,0,0,0);rowlab(snl,820,48,'snapshots');E('line',{x1:820,y1:95,x2:1220,y2:95,stroke:C.ice,'stroke-width':4,'stroke-linecap':'round'},snl);await A.fade(snl,1,250);
+    const fl2=G(sv,0,0,0);rowlab(fl2,30,285,'data files');await A.fade(fl2,1,200);
+    const nCommit=G(sv,0,0,0);const cN=bignum(nCommit,1120,420,'0',{size:46});txt(nCommit,1120,456,'commits',{size:15,dim:1});
+    const cF=txt(nCommit,1120,510,'0',{size:46,w:900});txt(nCommit,1120,546,'files',{size:15,dim:1});await A.fade(nCommit,1,250);
+    for(let c=0;c<3;c++){
+      // events flow into Flink
+      const evs=[0,1,2].map(i=>{const e=G(sv,420,95,0);E('circle',{r:9,fill:C.acc},e);return e;});
+      await all(...evs.map((e,i)=>A.wait(i*150).then(async()=>{e.style.opacity=1;await A.to(e,{x:600},450);await A.fade(e,0,120);})));
+      // files written, not visible yet
+      const x=230+c*270;const fs=[[x-62,330],[x+62,330],[x-62,385],[x+62,385]].map(([fx,fy],j)=>ftile(sv,fx,fy,`c${c+1}-${j+1}.parquet`,{w:118,h:40,size:12,icon:null,hl:'new'}));
+      fs.forEach(f=>{f.querySelector('rect').setAttribute('stroke-dasharray','6 6');});
+      await all(...fs.map((f,j)=>A.wait(j*120).then(()=>A.fade(f,.55,250))));
+      ring.setAttribute('opacity',1);await A.tw(900,p=>ring.style.strokeDashoffset=RL*(1-p));A.fade(cl,1,150);
+      // commit: files become solid, a snapshot appears
+      fs.forEach(f=>{f.querySelector('rect').removeAttribute('stroke-dasharray');});
+      await all(...fs.map(f=>A.fade(f,1,200)));
+      const sx=880+c*130;const d=G(sv,sx,95,0);E('circle',{r:16,fill:'#fff',stroke:C.hl,'stroke-width':4},d);txt(d,0,0,String(c+1),{size:14,w:900,fill:'#C77800'});
+      if(!c)await A.draw(arr(sv,692,95,808,95,{c:'hl',sw:3}),250);await A.pop(d,260);
+      await all(A.count(cN,c,c+1,250),A.count(cF,c*4,c*4+4,250));
+      ring.style.strokeDashoffset=RL;await A.fade(cl,0,150);
+    }
+    const n1=pill(sv,640,470,'circle-check','exactly-once: each commit is tied to a checkpoint',{size:15,h:36});await A.pop(n1);
+    const n2=pill(sv,640,530,'timer','more commits → fresher table, more small files',{size:15,h:36});await A.pop(n2);
+  }});
+
+slide({id:'topic-table',wl:270,title:'A topic that is also a table',
+  sub:'Confluent Tableflow turns a Kafka topic into an Iceberg table without a pipeline to build.',
+  cap:'Tableflow reads the topic, takes the schema from Schema Registry, writes Parquet, commits about every 5 minutes, compacts small files and publishes the table to a catalog any engine can query. Redpanda, Aiven and StreamNative build the same idea into the broker; Aiven\'s version keeps one copy of the data for both Kafka and Iceberg.',
+  async play(A){
+    const kf=node(sv,70,100,'logo-kafka',null,{r:32,isz:38});await A.pop(kf);
+    const t=tape(sv,140,100,5,3001);await A.fade(t,1,250);
+    const sr=node(sv,250,200,'file-json','Schema Registry',{r:26,isz:26,ls:14,ly:16});await A.pop(sr);
+    const tf=node(sv,580,105,'logo-confluent','Tableflow',{r:44,isz:56});await A.pop(tf);
+    await all(A.draw(arr(sv,440,100,530,103),300),A.draw(carr(sv,278,195,420,190,545,135,{sw:3}),350));
+    const cat=node(sv,850,105,'book-open','catalog',{r:36,sub:'Iceberg REST, Glue, Unity, Polaris'});
+    await A.draw(arr(sv,628,105,808,105),300);await A.pop(cat);
+    const en=[['logo-snowflake',50],['logo-trino',120],['logo-spark',190]].map(([ic,y])=>node(sv,1150,y,ic,null,{r:26,isz:32}));
+    for(const e of en) A.pop(e,220);
+    for(const y of [50,120,190])A.draw(arr(sv,890,105,1118,y,{sw:2.5}),300);
+    await A.wait(300);
+    const fl=G(sv,0,0,0);rowlab(fl,30,300,'Iceberg table in object storage');await A.fade(fl,1,200);
+    await A.draw(arr(sv,580,152,580,312,{c:'hl'}),350);
+    const fs=[0,1,2,3,4,5].map(i=>ftile(sv,240+i*150,345,`p${i+1}.parquet`,{w:140,h:40,size:13,hl:'new'}));
+    for(const f of fs) A.pop(f,200);
+    const f2=pill(sv,420,240,'timer','about every 5 minutes',{size:14,h:32}),f3=pill(sv,850,240,'combine','compacts small files',{size:14,h:32});
+    await all(A.pop(f2),A.pop(f3));
+    const ib=G(sv,0,0,0);rowlab(ib,30,420,'the same idea, inside the broker');
+    [['Redpanda','Iceberg Topics'],['Aiven','Iceberg Topics: one copy, two views'],['StreamNative','Ursa']].forEach(([a,b],i)=>pill(ib,[190,560,960][i],470,'server',`${a}: ${b}`,{size:14,h:36,show:1}));
+    await A.fade(ib,1,400);
+  }});
+
+slide({id:'cdc',wl:280,title:'Changes in, changes out',
+  sub:'Database changes become upserts in Iceberg, and Iceberg can itself be read as a stream.',
+  cap:'An upsert sink turns each update into "delete the old row by key, insert the new one", usually with equality deletes, which are cheap to write from a stream. Going the other way, a streaming reader follows the table snapshot by snapshot and picks up only what was appended since the last one.',
+  async play(A){
+    const db=node(sv,80,110,'database','database',{r:36,sub:'change log (CDC)'});await A.pop(db);
+    const fl=node(sv,560,110,'logo-flink','Flink',{r:38,isz:44,sub:'upsert sink'});
+    const ev=[['+ id 7','ok'],['~ id 3','hl'],['− id 5','bad']].map(([s,k],i)=>pill(sv,200,110,null,s,{k,mono:1,size:14,h:32,w:92}));
+    await A.pop(fl);
+    for(let i=0;i<3;i++){A.pop(ev[i],200);await A.to(ev[i],{x:260+i*100},450);}
+    await A.wait(200);
+    await all(...ev.map(e=>A.to(e,{x:520,o:0},450)));
+    await A.press(fl);
+    const up=pill(sv,550,540,null,'update = delete old row + insert new row',{size:14,h:32});await A.pop(up);
+    await all(A.draw(arr(sv,540,152,420,330,{c:'hl'}),350),A.draw(arr(sv,580,152,700,330,{c:'vio'}),350));
+    const df=doc(sv,380,385,250,100,'data file',{hl:'new',mono:false,icon:'file-plus'});await A.pop(df);await docLine(A,df,'rows: id 7, id 3 (new)',{mono:1,size:13});
+    const ed=doc(sv,720,385,250,100,'equality delete',{hl:'vio',mono:false,icon:'file-minus'});await A.pop(ed);await docLine(A,ed,'id IN (3, 5)',{mono:1,size:13});
+    // read back as a stream
+    const sl=G(sv,0,0,0);rowlab(sl,860,50,'snapshots');E('line',{x1:860,y1:110,x2:1230,y2:110,stroke:C.ice,'stroke-width':4,'stroke-linecap':'round'},sl);await A.fade(sl,1,250);
+    const ds=[7,8,9].map((n,i)=>{const g=G(sv,900+i*120,110,0);E('circle',{r:16,fill:'#fff',stroke:C.acc,'stroke-width':4},g);txt(g,0,0,String(n),{size:14,w:900,fill:C.acc});return g;});
+    for(const d of ds) await A.pop(d,200);
+    const rd=node(sv,1110,420,'refresh-cw','streaming reader',{r:36});await A.pop(rd);
+    await all(A.draw(carr(sv,1020,128,1080,250,1100,378,{sw:3}),350),A.draw(carr(sv,1140,128,1150,250,1120,378,{sw:3}),350));
+    const nt=pill(sv,1080,520,null,'only appends since snapshot 7',{size:14,h:32});await A.pop(nt);
+  }});
+
+slide({id:'streamhouse',wl:330,title:'The streamhouse',
+  sub:'Keep the business\'s current state flowing, and land it as open Iceberg tables for everything else.',
+  cap:'Confluent describes the streamhouse in five parts: Stream (Kafka), Connect, Process (Flink), Govern and Query, where Tableflow publishes topics as Iceberg tables. In September 2026 Aiven, Confluent, Redpanda, StreamNative and Ververica formed a vendor-neutral Streamhouse Working Group to define the category in the open.',
+  async play(A){
+    const hd=G(sv,0,0,0);txt(hd,640,40,'capture, transport, transform, govern and serve the current state of the business, continuously',{size:17,w:900});
+    txt(hd,640,68,'so that applications and AI agents can act on it',{size:15,dim:1,w:700});await A.fade(hd,1,350);
+    const P=[['logo-kafka','Stream','Kafka'],['plug','Connect','connectors'],['logo-flink','Process','Flink'],['shield','Govern','schemas, lineage'],['search','Query','Tableflow and more']];
+    const ns=P.map(([ic,l,s],i)=>node(sv,200+i*180,170,ic,l,{r:34,isz:ic.startsWith('logo')?40:32,ls:17,ly:18,sub:s}));
+    for(let i=0;i<5;i++){await A.pop(ns[i],240);if(i)A.draw(arr(sv,200+(i-1)*180+38,170,200+i*180-40,170,{sw:3}),200);}
+    const ag=node(sv,1170,120,'bot','AI agents',{r:30,isz:30,ls:15,ly:14}),ap=node(sv,1170,235,'zap','apps',{r:30,isz:30,ls:15,ly:14});
+    await all(A.pop(ag),A.pop(ap));
+    await all(A.draw(arr(sv,960,160,1130,124,{sw:3}),300),A.draw(arr(sv,960,182,1130,230,{sw:3}),300));
+    const hot=G(sv,0,0,0);rowlab(hot,30,300,'hot: milliseconds, the live state');await A.fade(hot,1,250);
+    const cold=G(sv,0,0,0);rowlab(cold,30,368,'cold: minutes, the full history');await A.fade(cold,1,250);
+    await A.draw(arr(sv,920,262,800,398,{c:'hl'}),400);
+    const ic=G(sv,0,0,0);card(ic,220,400,840,104);ico(ic,'logo-iceberg',262,452,44);txt(ic,300,436,'Iceberg tables',{a:'start',size:22,w:900});txt(ic,300,470,'open format, any engine reads the same files',{a:'start',size:15,dim:1});
+    ['logo-spark','logo-trino','logo-snowflake'].forEach((l,i)=>node(ic,880+i*62,452,l,null,{r:24,isz:30,show:1,under:false}));
+    await A.fade(ic,1,400);
+    const wg=pill(sv,640,555,'users','Streamhouse Working Group (Sept 2026): Aiven, Confluent, Redpanda, StreamNative, Ververica',{size:14,h:36});await A.pop(wg);
+  }});
+
+/* ===== Upkeep ===== */
+slide({id:'compaction',wl:220,title:'Compaction: many small files into a few big ones',
+  sub:'Streaming and frequent commits leave lots of small files and delete files. Compaction rewrites them.',
+  cap:'A job committing once a minute makes about 1,440 files a day per partition. Compaction (rewrite_data_files) merges them into a handful of large files and applies pending deletes, in one new "replace" snapshot. Readers then open far fewer files.',
+  async play(A){
+    const q=pill(sv,300,80,'combine','rewrite_data_files',{k:'ink',mono:1,size:16});await A.pop(q);
+    const cnt=G(sv,0,0,0);const n=bignum(cnt,820,80,'1,440',{size:52});txt(cnt,820,126,'files',{size:16,dim:1});
+    const sz=txt(cnt,1100,80,'3 MB',{size:52,w:900});txt(cnt,1100,126,'average file',{size:16,dim:1});await A.fade(cnt,1,250);
+    const g=G(sv,0,0,0);const cells=[];
+    for(let i=0;i<240;i++){const x=110+(i%30)*36,y=262+Math.floor(i/30)*26;cells.push(E('rect',{x,y,width:30,height:20,rx:4,fill:(i%37===5||i%53===11)?C.bad:'rgba(191,227,247,.45)'},g));}
+    await A.fade(g,1,400);
+    const lb=G(sv,0,0,0);txt(lb,640,250,'small files and delete files',{size:15,fill:C.umute});await A.fade(lb,1,200);
+    await A.wait(400);
+    const big=[];for(let i=0;i<9;i++)big.push(ftile(sv,150+i*122,500,`c${i+1}.parquet`,{w:112,h:60,size:13,hl:'new',icon:null}));
+    await all(A.fade(g,.12,800),A.fade(lb,0,300),...big.map((b,i)=>A.wait(i*70).then(()=>A.pop(b,300))),A.count(n,1440,9,900),A.count(sz,3,480,900,v=>Math.round(v)+' MB'));
+    const s=pill(sv,300,150,'camera','new snapshot: replace',{size:15,h:34});await A.pop(s);
+    illus(sv);
+  }});
+
+slide({id:'housekeeping',wl:330,title:'Housekeeping',
+  sub:'Three more jobs keep a busy table lean. Managed services often run them on a schedule.',
+  cap:'Expire snapshots to drop old versions and their files. Remove orphan files that no snapshot references, such as leftovers from failed writes. Rewrite manifests so planning reads a few well-grouped manifests instead of many small ones.',
+  async play(A){
+    const J=[['trash-2','expire snapshots','drop old versions','and the files only they use'],['file-x','remove orphan files','delete files no snapshot','references (failed writes)'],['list-checks','rewrite manifests','regroup many small','manifests into a few']];
+    const xs=[230,640,1050];
+    for(let i=0;i<3;i++){const [ic,t,a,b]=J[i];const g=G(sv,0,0,0);card(g,xs[i]-185,40,370,260);node(g,xs[i],105,ic,null,{r:36,show:1});txt(g,xs[i],175,t,{size:21,w:900});txt(g,xs[i],212,a,{size:15,dim:1,w:700});txt(g,xs[i],236,b,{size:15,dim:1,w:700});await A.pop(g,300);}
+    // 1: snapshots fade
+    const d=[0,1,2,3,4].map(i=>{const g=G(sv,xs[0]-120+i*60,420,0);E('circle',{r:14,fill:'rgba(255,255,255,.2)',stroke:C.ice,'stroke-width':3},g);return g;});
+    for(const x of d) A.pop(x,200);
+    // 2: an orphan file
+    const ok=[0,1].map(i=>ftile(sv,xs[1]-80+i*160,420,'f'+(i+1)+'.parquet',{w:140,h:40,size:12}));
+    const orf=ftile(sv,xs[1],480,'tmp-91.parquet',{w:160,h:40,size:12,hl:'del'});orf.querySelector('rect').setAttribute('stroke-dasharray','6 6');
+    for(const f of ok) A.pop(f,200);A.pop(orf,200);
+    // 3: many manifests
+    const ms=[];for(let i=0;i<8;i++)ms.push(ftile(sv,xs[2]-135+(i%4)*90,400+Math.floor(i/4)*52,'m'+(i+1),{w:80,h:40,size:12,icon:null}));
+    for(const m of ms) A.pop(m,150);
+    await A.wait(700);
+    await all(...d.slice(0,3).map(x=>A.fade(x,.15,400)),A.fade(orf,0,500),...ms.map(m=>A.fade(m,0,400)));
+    const mm=[0,1].map(i=>ftile(sv,xs[2]-80+i*160,440,'m'+(i+9)+'.avro',{w:140,h:44,size:13,hl:'new',icon:'list-checks'}));
+    await all(...mm.map(m=>A.pop(m,300)));
+    const lab=G(sv,0,0,0);txt(lab,xs[0],480,'snapshots 1 to 3 gone',{size:14,fill:C.umute});txt(lab,xs[1],480,'orphan deleted',{size:14,fill:C.umute});txt(lab,xs[2],500,'8 manifests → 2',{size:14,fill:C.umute});
+    await A.fade(lab,1,300);
+  }});
+
+slide({id:'next',wl:330,title:'What\'s new, and what\'s next',
+  sub:'Format v3 is in use today. Format v4 is being written into the spec now.',
+  cap:'v3 adds deletion vectors, row lineage, default values, new types (variant, geometry and geography, nanosecond timestamps) and table encryption keys. v4 restructures the metadata for faster, smaller commits: an adaptive metadata tree whose root can point at data files directly, relative file paths, column-oriented stats and table constraints. It also stops new equality deletes. v4 is still being finalized, and older readers will not read v4 metadata.',
+  async play(A){
+    const v3=G(sv,0,0,0);rowlab(v3,40,50,'format v3: in use today',{size:19});await A.fade(v3,1,250);
+    const F3=['deletion vectors','row lineage','default values','variant type','geometry / geography','nanosecond timestamps','table encryption keys'];
+    const p3=F3.map((s,i)=>pill(sv,[170,390,600,815,250,560,880][i],[120,120,120,120,190,190,190][i],'check',s,{size:15,h:40}));
+    for(const p of p3) await A.pop(p,180);
+    const v4=G(sv,0,0,0);rowlab(v4,40,375,'format v4: still being finalized',{size:19,fill:C.hl});await A.fade(v4,1,250);
+    const F4=['adaptive metadata tree','single-file commits','relative file paths','column-oriented stats','table constraints','no new equality deletes'];
+    const p4=F4.map((s,i)=>{const p=pill(sv,[200,480,740,260,520,800][i],[430,430,430,495,495,495][i],null,s,{size:15,h:40});p.querySelector('rect').setAttribute('stroke-dasharray','6 6');return p;});
+    for(const p of p4) await A.pop(p,200);
+    const why=G(sv,0,0,0);txt(why,640,558,'aim: commits in seconds instead of minutes, which matters most for streaming',{size:16,w:800});await A.fade(why,1,300);
+  }});
+
+slide({id:'end',wl:380,berg:[1080,250,150],bergOp:.25,title:'Recap',
+  sub:'An Iceberg table is a tree of immutable files plus one pointer that moves.',
+  cap:'Small metadata on top, big data below. Everything in this deck (fast planning, safe commits, time travel, evolution, deletes and streaming) follows from those two ideas. Press R to replay, or ← to go back.',
+  async play(A){
+    const Cd=[['list-tree','A tree of immutable files','catalog → metadata → manifest list → manifests → data files'],['refresh-cw','One atomic pointer swap','every commit, every retry, every rollback'],['history','History comes free','snapshots give time travel, branches and isolation']];
+    const cs=Cd.map(([ic,h,d],i)=>{const x=80+i*300;const g=G(sv,0,0,0);card(g,x,40,280,290);node(g,x+140,105,ic,null,{r:36,show:1});txt(g,x+28,58,String(i+1),{size:22,w:900,fill:C.acc});
+      txt(g,x+140,180,h,{size:19,w:900});para(g,x+140,222,d,26,{size:15,dim:1});return g;});
+    for(const c of cs) await A.pop(c,300);
+    const lg=G(sv,0,0,0);['logo-iceberg','logo-spark','logo-trino','logo-flink','logo-snowflake','logo-kafka','logo-parquet'].forEach((l,i)=>node(lg,190+i*90,450,l,null,{r:28,isz:34,show:1,under:false}));
+    await A.fade(lg,1,400);
+    const repo=pill(sv,460,540,'code','github.com/gangtao/how_iceberg_works',{size:16,mono:1,h:40});await A.pop(repo);
+  }});
+
+const ORDER=[
+  ['Basics',['cover','problem','idea','layers']],
+  ['Anatomy',['catalog','metadata','manifestlist','manifest','datafiles']],
+  ['Reads',['readpath','prune-manifests','prune-files']],
+  ['Writes',['commit','occ','isolation','reuse']],
+  ['Time travel',['timeline','timetravel','branches','expire']],
+  ['Evolution',['schema','hidden','partevo']],
+  ['Deletes',['cow','mor','dv','choose']],
+  ['Streaming',['stream-table','stream-sink','topic-table','cdc','streamhouse']],
+  ['Upkeep',['compaction','housekeeping','next','end']]];
+(()=>{const by={};SLIDES.forEach(s=>by[s.id]=s);const out=[];for(const [g,ids] of ORDER)for(const id of ids){const s=by[id];if(!s){console.warn('missing slide',id);continue;}s.group=g;out.push(s);}SLIDES.length=0;out.forEach(s=>SLIDES.push(s));})();
+
+/* Deck navigation: section bar, keyboard, replay, auto-play, #hash deep links. */
+(()=>{
+  const groups=[];SLIDES.forEach((s,i)=>{let g=groups.find(x=>x.name===s.group);if(!g){g={name:s.group,idx:[]};groups.push(g);}g.idx.push(i);});
+  const nav=document.getElementById('nav'), seen=new Set();
+  groups.forEach(g=>{const b=document.createElement('button');b.className='grp';b.innerHTML=`<b>${T(g.name)}</b><span class="dots">${g.idx.map(i=>`<i data-i="${i}"></i>`).join('')}</span>`;b.onclick=e=>{const t=e.target.closest('i');go(t?+t.dataset.i:g.idx[0]);};g.el=b;nav.appendChild(b);});
+  let cur=-1, RUN=null, auto=false, autoTimer=null;
+  window.__deck={done:false,count:SLIDES.length};
+  function go(i,force){
+    i=Math.max(0,Math.min(SLIDES.length-1,i));
+    if(i===cur&&!force)return;cur=i;seen.add(i);
+    clearTimeout(autoTimer);
+    if(RUN)RUN.alive=false;
+    if(PAUSED)setPause(false);
+    const S=SLIDES[i];
+    document.getElementById('num').textContent=String(i+1).padStart(2,'0')+' / '+SLIDES.length;
+    document.getElementById('ttl').textContent=T(S.title);
+    document.getElementById('sub').textContent=T(S.sub||'');
+    document.getElementById('cap').textContent=T(S.cap||'');
+    groups.forEach(g=>g.el.classList.toggle('on',g.idx.includes(i)));
+    nav.querySelectorAll('i').forEach(d=>{const k=+d.dataset.i;d.classList.toggle('on',k===i);d.classList.toggle('seen',seen.has(k));});
+    if(location.hash!=='#'+(i+1))history.replaceState(null,'','#'+(i+1));
+    sv.innerHTML='';defs();scene(S.wl??200,{berg:S.berg,bergOp:S.bergOp});
+    const A=RUN=new Run();window.__deck.done=false;
+    S.play(A).then(()=>{if(!A.alive)return;window.__deck.done=true;if(auto&&cur<SLIDES.length-1)A.wait(2600).then(()=>{if(A.alive&&auto)go(cur+1);},()=>{});})
+      .catch(e=>{if(e!==ABORT)console.error(e);});
+  }
+  addEventListener('unhandledrejection',e=>{if(e.reason===ABORT)e.preventDefault();});
+  window.__go=go;
+  document.getElementById('prev').onclick=()=>go(cur-1);
+  document.getElementById('next').onclick=()=>go(cur+1);
+  document.getElementById('replay').onclick=()=>go(cur,true);
+  const ab=document.getElementById('auto'), pb=document.getElementById('pause');
+  function setPause(p){setPaused(p);pb.textContent=T(PAUSED?'Resume':'Pause');pb.classList.toggle('on',PAUSED);document.body.classList.toggle('paused',PAUSED);}
+  pb.onclick=()=>setPause(!PAUSED);
+  ['replay','auto','pause'].forEach(id=>{const e=document.getElementById(id);e.textContent=T(e.textContent);});
+  const hint=document.querySelector('.ctl .hint');if(hint)hint.textContent=T(hint.textContent);
+  const lb=document.getElementById('lang');if(!Object.keys(ZH).length)lb.style.display='none';lb.textContent=LANG==='zh'?'EN':'中文';
+  const relabel=()=>{lb.textContent=LANG==='zh'?'EN':'中文';document.getElementById('replay').textContent=T('Replay');ab.textContent=T('Auto-play: '+(auto?'on':'off'));pb.textContent=T(PAUSED?'Resume':'Pause');if(hint)hint.textContent=T('Keys: ← → to move, P to pause, R to replay');groups.forEach(g=>{g.el.querySelector('b').textContent=T(g.name);});document.documentElement.lang=LANG==='zh'?'zh-CN':'en';};
+  lb.onclick=()=>{LANG=LANG==='zh'?'en':'zh';try{localStorage.setItem('deck-lang',LANG);}catch(e){}relabel();go(cur,true);};
+  ab.onclick=()=>{auto=!auto;ab.textContent=T('Auto-play: '+(auto?'on':'off'));if(auto&&window.__deck.done)go(cur+1);};
+  addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '){e.preventDefault();go(cur+1);}else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();go(cur-1);}else if(e.key==='r'||e.key==='R')go(cur,true);else if(e.key==='p'||e.key==='P')setPause(!PAUSED);else if(e.key==='Home')go(0);else if(e.key==='End')go(SLIDES.length-1);});
+  let sx=null;sv.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;},{passive:true});sv.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>50)go(cur+(dx<0?1:-1));sx=null;});
+  const q=new URLSearchParams(location.search);if(q.get('speed'))SPEED=+q.get('speed');
+  addEventListener('hashchange',()=>{const n=parseInt(location.hash.slice(1));if(n)go(n-1);});
+  go((parseInt(location.hash.slice(1))||1)-1);
+})();
+
+</script>
+</body>
+</html>
