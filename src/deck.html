@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Apache Iceberg Works</title>
+<meta name="description" content="An animated slide deck explaining how the Apache Iceberg table format works: catalog, metadata, manifests, snapshots, commits, time travel, evolution and deletes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+SC:wght@500;700;900&display=swap">
+<style>
+:root{--bg1:#EEF6FC;--bg2:#D9EAF6;--ink:#123B5E;--mute:#5E7C96;--rule:#BFD6E8;--card:#FFFFFF;--a:#2C79B8;--hl:#FFB547;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:linear-gradient(180deg,var(--bg1),var(--bg2)) fixed;color:var(--ink);font-family:Nunito,"Noto Sans SC",system-ui,sans-serif}
+.wrap{max-width:1320px;margin:0 auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:10px}
+nav{display:flex;gap:6px;min-width:0}
+nav .grp{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px;border:0;background:none;padding:0;cursor:pointer;text-align:left;font:inherit;color:inherit}
+nav .grp b{font-size:clamp(11px,1.2vw,14px);font-weight:800;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav .grp.on b{color:var(--ink)}
+nav .dots{display:flex;gap:3px}
+nav .dots i{flex:1;height:6px;border-radius:3px;background:var(--rule);transition:background .3s}
+nav .dots i.seen{background:#8DB6D6}
+nav .dots i.on{background:var(--ink)}
+.stage{position:relative;background:var(--card);border-radius:22px;box-shadow:0 12px 30px rgba(11,42,72,.14);overflow:hidden}
+.head{padding:20px 30px 14px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.head .num{font:700 14px "JetBrains Mono",monospace;color:var(--mute)}
+.head h1{margin:0;font-size:clamp(22px,3vw,34px);font-weight:900;line-height:1.15}
+.head p{margin:0;flex-basis:100%;color:var(--mute);font-weight:700;font-size:clamp(13px,1.5vw,16px)}
+svg#sv text{font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
+svg#sv{display:block;width:100%;height:auto;background:#0B2A48}
+#sub:empty{display:none}
+.cap{padding:14px 30px 18px;font-size:clamp(14px,1.6vw,18px);font-weight:700;color:var(--ink);min-height:3.4em}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ctl button{border:0;background:var(--card);color:var(--ink);height:38px;min-width:42px;padding:0 14px;border-radius:12px;cursor:pointer;font:800 14px Nunito,"Noto Sans SC",sans-serif;box-shadow:0 2px 0 #BFD6E8}
+.ctl button.on{background:#FFB547;color:#3A2A00}
+.ctl button:active{transform:translateY(2px);box-shadow:0 1px 0 #BFD6E8}
+.ctl .sp{flex:1}
+.ctl .hint{font-size:13px;color:var(--mute);font-weight:700}
+button:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+@media (max-width:640px){.head{padding:14px 16px 0}.cap{padding:10px 16px 14px}.ctl .hint{display:none}nav .grp b{font-size:10px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav id="nav" aria-label="Sections"></nav>
+  <div class="stage">
+    <div class="head"><span class="num" id="num"></span><h1 id="ttl"></h1><p id="sub"></p></div>
+    <svg id="sv" viewBox="0 0 1280 600" role="img" aria-labelledby="ttl"></svg>
+    <div class="cap" id="cap"></div>
+  </div>
+  <div class="ctl">
+    <button id="prev" aria-label="Previous slide">&larr;</button>
+    <button id="replay">Replay</button>
+    <button id="pause" title="Pause the animation (P)">Pause</button>
+    <button id="next" aria-label="Next slide">&rarr;</button>
+    <button id="auto">Auto-play: off</button>
+    <button id="lang" title="Switch language">中文</button>
+    <span class="sp"></span>
+    <span class="hint">Keys: &larr; &rarr; to move, P to pause, R to replay</span>
+  </div>
+</div>
+<script>
+const ICONS=__ICONS__;
+__ENGINE__
+__SLIDES__
+__BOOT__
+</script>
+</body>
+</html>

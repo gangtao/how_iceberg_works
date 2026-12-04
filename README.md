@@ -1,7 +1,58 @@
 # How Apache Iceberg Works
 
-An animated slide deck that explains how the Apache Iceberg table format works, one idea per slide with simple animated diagrams: catalog, metadata file, manifest list, manifests and data files; commits and optimistic concurrency; snapshots and time travel; schema and partition evolution; hidden partitioning; deletes.
+An animated slide deck that explains how the Apache Iceberg table format works, one idea per slide, with simple animated diagrams instead of paragraphs.
+
+The style is an iceberg at the waterline: the small metadata (catalog, metadata file, manifest list, manifests) sits above the water, the big mass of data files below it.
 
 Companion projects: [how_agent_works](https://github.com/gangtao/how_agent_works), [how_harness_works](https://github.com/gangtao/how_harness_works).
 
-Status: planning. See [PLAN.md](PLAN.md) for the slide plan and `styles/index.html` for the five style options.
+## Slides
+
+36 slides in nine sections.
+
+| Section | Slides |
+|---|---|
+| Basics | cover, a table that is just folders, track files not folders, the five layers |
+| Anatomy | catalog, metadata file, manifest list, manifest, data files |
+| Reads | the read path, skipping manifests by partition, skipping files by column stats |
+| Writes | a commit in five steps, two writers (optimistic concurrency), snapshot isolation, why commits are cheap |
+| Time travel | snapshots, time travel queries, rollback / tags / branches, expiring snapshots |
+| Evolution | schema evolution by column id, hidden partitioning, partition evolution |
+| Deletes | copy-on-write, merge-on-read (position and equality deletes), deletion vectors (v3), choosing |
+| Streaming | stream vs table, one commit per checkpoint, topic as a table (Tableflow and in-broker versions), CDC in and incremental reads out, the streamhouse |
+| Upkeep | compaction, housekeeping, format v3 and the v4 proposals, recap |
+
+Numbers marked "illustrative" are examples to show the mechanism, not benchmarks.
+
+## Use
+
+Open `index.html` in a browser. Keys: `←` `→` to move, `P` to pause, `R` to replay. Swipe works on phones. `Auto-play` steps through the whole deck. Deep link to a slide with `#n`, speed up with `?speed=2`. The `中文` button is wired in; Chinese text is not filled in yet.
+
+`styles/index.html` holds the five style options the waterline style was chosen from, and [PLAN.md](PLAN.md) the slide plan.
+
+## Build
+
+The page is one self-contained HTML file built from `src/`:
+
+```
+python3 tools/build.py
+```
+
+- `src/deck.html` page shell and CSS
+- `src/engine.js` waterline drawing helpers (scene, cards, file tiles, nodes, pills, arrows) and the animation runner
+- `src/slides1.js` … `slides5.js` one `slide({id, wl, ...})` call per slide, where `wl` is the waterline height; `slides9.js` sets the running order
+- `src/boot.js` navigation, `src/i18n.js` + `src/zh.json` the language switch
+- `src/icons.json` [Lucide](https://lucide.dev) icon paths (ISC license)
+- `src/logos/` logos used only to identify each project: the Apache Iceberg mark from the [Iceberg site sources](https://github.com/apache/iceberg/tree/main/site), engine and Kafka marks from [Simple Icons](https://simpleicons.org) (CC0), Confluent from its GitHub organization avatar. They belong to their owners.
+
+## Sources
+
+- [Apache Iceberg table spec](https://iceberg.apache.org/spec)
+- [Confluent Tableflow docs](https://docs.confluent.io/cloud/current/topics/tableflow/overview.html)
+- [Streamhouse Working Group announcement](https://www.redpanda.com/press/aiven-confluent-redpanda-streamnative-and-ververica-form-streamhouse-working-group)
+- [Aiven Iceberg Topics](https://aiven.io/blog/iceberg-topics-for-apache-kafka-zero-etl-zero-copy)
+- [Iceberg v4 proposals (InfoQ)](https://infoq.com/news/2026/11/iceberg-v4-metadata/)
+
+## License
+
+MIT
