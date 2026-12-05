@@ -118,7 +118,7 @@ slide({id:'streamhouse',wl:330,title:'The streamhouse',
     txt(hd,640,68,'so that applications and AI agents can act on it',{size:15,dim:1,w:700});await A.fade(hd,1,350);
     const P=[['logo-kafka','Stream','Kafka'],['plug','Connect','connectors'],['logo-flink','Process','Flink'],['shield','Govern','schemas, lineage'],['search','Query','Tableflow and more']];
     const ns=P.map(([ic,l,s],i)=>node(sv,200+i*180,170,ic,l,{r:34,isz:ic.startsWith('logo')?40:32,ls:17,ly:18,sub:s}));
-    for(let i=0;i<5;i++){await A.pop(ns[i],240);if(i)A.draw(arr(sv,200+(i-1)*180+38,170,200+i*180-40,170,{sw:3}),200);}
+    for(let i=0;i<5;i++){if(i)await A.draw(arr(sv,200+(i-1)*180+38,170,200+i*180-40,170,{sw:3}),200);await A.pop(ns[i],240);}
     const ag=node(sv,1170,120,'bot','AI agents',{r:30,isz:30,ls:15,ly:14}),ap=node(sv,1170,235,'zap','apps',{r:30,isz:30,ls:15,ly:14});
     await all(A.pop(ag),A.pop(ap));
     await all(A.draw(arr(sv,960,160,1130,124,{sw:3}),300),A.draw(arr(sv,960,182,1130,230,{sw:3}),300));

@@ -75,8 +75,9 @@ slide({id:'commit',wl:230,title:'A commit in five steps',
     const rd=pill(sv,130,130,'eye','readers see v3',{size:14,h:34,show:1});
     const steps=['write data files','write a manifest','write a manifest list','write metadata v4','swap the pointer'];
     const sp=steps.map((s,i)=>pill(sv,1085,300+i*54,null,`${i+1}  ${s}`,{w:290,size:15,h:40}));
-    sp.forEach(p=>A.fade(p,.45,300));await A.wait(300);
-    const on=async i=>{await A.fade(sp[i],1,200);const r=sp[i].querySelector('rect');r.setAttribute('stroke',C.hl);r.setAttribute('stroke-width',3);};
+    /* each step appears when it starts; the current one is outlined, earlier ones go back to plain */
+    const on=async i=>{if(i){const r0=sp[i-1].querySelector('rect');r0.setAttribute('stroke',sp[i-1]._st);r0.setAttribute('stroke-width',1.6);}
+      const r=sp[i].querySelector('rect');sp[i]._st=r.getAttribute('stroke');r.setAttribute('stroke',C.hl);r.setAttribute('stroke-width',3);await A.pop(sp[i],260);};
     // 1 data files
     await on(0);const f7=ftile(sv,720,485,'f7.parquet',{w:122,h:40,size:13,hl:'new'}),f8=ftile(sv,860,485,'f8.parquet',{w:122,h:40,size:13,hl:'new'});
     await A.pop(f7);await A.pop(f8);await A.wait(700);
