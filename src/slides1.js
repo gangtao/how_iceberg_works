@@ -16,7 +16,7 @@ function seabed(p,y,n=8,o={}){const g=G(p,0,0,0);const w=o.w||132,gap=o.gap||10,
   for(let i=0;i<n;i++)ftile(g,x0+i*(w+gap),y,`f${i+1}.parquet`,{w,h:38,size:13,show:1,isz:17});
   if(o.label)rowlab(g,30,y-40,o.label);return g;}
 
-/* ===== Basics ===== */
+/* ===== cover ===== */
 slide({id:'cover',wl:360,berg:[640,175,260],title:'How Apache Iceberg Works',
   sub:'An open table format: how a pile of files in object storage becomes a reliable table.',
   cap:'Like an iceberg, the part you see is small: a small amount of metadata on top of a huge mass of data files. The rest of the deck shows how that small top part runs the whole table. Press → to start.',
@@ -36,6 +36,27 @@ slide({id:'cover',wl:360,berg:[640,175,260],title:'How Apache Iceberg Works',
     await A.wait(300);
     const bot=G(sv,0,0,0);txt(bot,900,430,'data files',{a:'start',size:22,w:900});txt(bot,900,460,'huge, below the water',{a:'start',size:16,dim:1});
     await A.fade(bot,1,300);
+  }});
+
+/* ===== Why ===== */
+slide({id:'lake',wl:330,title:'First, why: tables moved onto object storage',
+  sub:'A data lake stores open files cheaply and any engine can read them. But files alone are not a table.',
+  cap:'A warehouse keeps storage and compute inside one product. A data lake splits them: data sits as open files such as Parquet in cheap object storage, and any engine can read it. What gets lost is the table itself. Something has to say which files belong to it, with what schema, as of which moment.',
+  async play(A){
+    const wh=node(sv,150,105,'database','data warehouse',{r:40,sub:'storage + engine in one box'});await A.pop(wh);
+    const p1=pill(sv,150,250,'lock','one engine, costly to grow',{size:15});await A.pop(p1);
+    const a=arr(sv,290,105,400,105,{c:'hl'});const al=G(sv,0,0,0);txt(al,345,78,'data lake',{size:16,w:900});
+    await A.draw(a,400);await A.fade(al,1,250);
+    const st=G(sv,0,0,0);rowlab(st,30,365,'object storage: cheap, nearly unlimited');await A.fade(st,1,250);
+    const fs=[];for(let j=0;j<2;j++)for(let i=0;i<6;i++)fs.push(ftile(sv,430+i*136,425+j*55,`f${j*6+i+1}.parquet`,{w:128,h:40,size:12}));
+    for(const f of fs) A.pop(f,160);
+    await A.wait(350);
+    const eng=['logo-spark','logo-trino','logo-flink'],nm=['Spark','Trino','Flink'],ex=[520,680,840];
+    for(let i=0;i<3;i++){const e=node(sv,ex[i],90,eng[i],nm[i],{r:30,isz:36,ls:15,ly:16});await A.pop(e,220);const l=arr(sv,ex[i],158,ex[i],396,{sw:3});await A.draw(l,300);}
+    const g1=pill(sv,1085,80,'lock-open','open files, any engine',{k:'ok',size:15});await A.pop(g1);
+    const g2=pill(sv,1085,135,'expand','storage and compute grow apart',{k:'ok',size:15});await A.pop(g2);
+    await A.wait(500);
+    const q=pill(sv,640,548,'triangle-alert','but which files are the table, right now?',{k:'bad',size:16});await A.pop(q);await A.pulse(q);
   }});
 
 slide({id:'problem',wl:230,title:'The problem: a table that is just folders',
@@ -66,6 +87,41 @@ slide({id:'problem',wl:230,title:'The problem: a table that is just folders',
     const P=[['folder-tree','slow listing'],['ban','no atomic commit'],['eye','users must know the layout']];
     const ps=P.map(([ic,l],i)=>pill(sv,260+i*380,545,ic,l,{size:16}));
     for(const p of ps) await A.pop(p,260);
+  }});
+
+slide({id:'pain',wl:470,title:'What breaks in daily work',
+  sub:'Folder tables cope with append-only batch jobs. Everything else is fragile.',
+  cap:'A folder table is only folders plus a list of partitions. There is nowhere to record versions, which column is which, or who committed what. So changes that sound simple turn into full rewrites, or into wrong results that nobody notices.',
+  async play(A){
+    const R=[['rename or drop a column','old files show NULLs or stale values'],
+      ['change partitioning, month → day','rewrite the whole table and every query'],
+      ['two jobs write at once','no safe commit: work is lost or doubled'],
+      ['undo a bad load','no earlier version to go back to'],
+      ['delete a few rows','rewrite whole partitions by hand']];
+    const t=tbl(sv,150,36,[430,520],['what you want to do','what happens on a folder table'],R,{rh:64,mono:false,fs:16,hs:15});
+    await A.fade(t.g,1,350);
+    for(let i=0;i<R.length;i++){await A.fade(t.rows[i],1,300);const b=badge(sv,1132,t.rows[i]._y,'del','x',{r:15});await A.pop(b,220);await A.wait(250);}
+    const h=pill(sv,640,535,'history','built for HDFS and nightly batch, then stretched to the cloud',{size:16});await A.pop(h);
+  }});
+
+slide({id:'fixes',wl:480,title:'What Iceberg sets out to fix',
+  sub:'Iceberg was created at Netflix in 2017 for these problems and has been an Apache project since 2018.',
+  cap:'Iceberg moves the definition of a table out of the folder layout and into metadata files. Every fix on the right follows from that one move. The rest of this deck shows how each one works.',
+  async play(A){
+    const R=[['folder-tree','slow folder listing','list','file lists kept in metadata','Reads'],
+      ['ban','half-written results','git-commit-horizontal','atomic commits, isolated reads','Writes'],
+      ['undo-2','no way back','history','snapshots and time travel','Time travel'],
+      ['columns-3','risky schema changes','hash','columns tracked by ID','Evolution'],
+      ['eye','users must know the layout','grid-3x3','hidden partitions that can change','Evolution'],
+      ['lock','tied to one engine','lock-open','open spec, many engines','Basics']];
+    const hd=G(sv,0,0,0);txt(hd,330,30,'folder tables',{size:15,w:900,dim:1});txt(hd,790,30,'Iceberg',{size:15,w:900,fill:C.acc});txt(hd,1130,30,'covered in',{size:15,w:900,dim:1});
+    await A.fade(hd,1,250);
+    for(let i=0;i<R.length;i++){const [a,b,c,d,s]=R[i],y=78+i*68;
+      const L=pill(sv,330,y,a,b,{size:16,w:340});await A.pop(L,220);
+      const l=arr(sv,512,y,596,y,{c:'hl',sw:3});await A.draw(l,220);
+      const Rr=pill(sv,790,y,c,d,{k:'ok',size:16,w:370});await A.pop(Rr,240);
+      const sg=G(sv,0,0,0);txt(sg,1130,y,s,{size:16,w:800,dim:1});A.fade(sg,1,250);await A.wait(150);}
+    const k=pill(sv,640,540,'file-json','one move: the table is defined by metadata, not by folders',{k:'hl',size:16});await A.pop(k);
   }});
 
 slide({id:'idea',wl:300,title:'The idea: track files, not folders',

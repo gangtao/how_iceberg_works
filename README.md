@@ -8,11 +8,12 @@ Companion projects: [how_agent_works](https://github.com/gangtao/how_agent_works
 
 ## Slides
 
-36 slides in nine sections.
+39 slides in ten sections.
 
 | Section | Slides |
 |---|---|
-| Basics | cover, a table that is just folders, track files not folders, the five layers |
+| Why | cover, from warehouse to data lake, a table that is just folders, what breaks in daily work, what Iceberg sets out to fix |
+| Basics | track files not folders, the five layers |
 | Anatomy | catalog, metadata file, manifest list, manifest, data files |
 | Reads | the read path, skipping manifests by partition, skipping files by column stats |
 | Writes | a commit in five steps, two writers (optimistic concurrency), snapshot isolation, why commits are cheap |

@@ -1,4 +1,4 @@
-# Slide plan (about 36 slides, 9 sections)
+# Slide plan (39 slides, 10 sections)
 
 One concept per slide, each an animated diagram with few words. English first, with the 中文/EN switch like the harness deck. Numbers marked "illustrative" are examples, not benchmarks.
 
@@ -6,9 +6,15 @@ One concept per slide, each an animated diagram with few words. English first, w
 
 - How Apache Iceberg Works: the Iceberg mark, engines (Spark, Trino, Flink, Snowflake) connecting to one table.
 
-## 1 · Why a table format (3)
+## 1 · Why Iceberg (4)
 
+- From warehouse to data lake: open files in cheap object storage, any engine. But files alone are not a table.
 - The problem: a Hive table is just folders. Listing is slow on object storage, a reader can see half a write, users must know the folder layout.
+- What breaks in daily work: renaming columns, changing partitioning, concurrent writers, undoing a bad load, deleting rows.
+- What Iceberg sets out to fix: each problem mapped to its fix and the section that explains it.
+
+## 1b · Basics (2)
+
 - The idea: track files, not folders. One open spec, many engines, data stays in your storage.
 - The five layers at a glance: catalog → metadata file → manifest list → manifests → data files.
 
