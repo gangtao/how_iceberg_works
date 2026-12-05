@@ -44,7 +44,7 @@ slide({id:'lake',wl:330,title:'First, why: tables moved onto object storage',
   cap:'A warehouse keeps storage and compute inside one product. A data lake splits them: data sits as open files such as Parquet in cheap object storage, and any engine can read it. What gets lost is the table itself. Something has to say which files belong to it, with what schema, as of which moment.',
   async play(A){
     const wh=node(sv,150,105,'database','data warehouse',{r:40,sub:'storage + engine in one box'});await A.pop(wh);
-    const p1=pill(sv,150,250,'lock','one engine, costly to grow',{size:15});await A.pop(p1);
+    const p1=pill(sv,172,250,'lock','one engine, costly to grow',{size:15});await A.pop(p1);
     const a=arr(sv,290,105,400,105,{c:'hl'});const al=G(sv,0,0,0);txt(al,345,78,'data lake',{size:16,w:900});
     await A.draw(a,400);await A.fade(al,1,250);
     const st=G(sv,0,0,0);rowlab(st,30,365,'object storage: cheap, nearly unlimited');await A.fade(st,1,250);

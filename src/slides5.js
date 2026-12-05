@@ -78,7 +78,7 @@ slide({id:'topic-table',wl:270,title:'A topic that is also a table',
     await A.draw(arr(sv,580,152,580,312,{c:'hl'}),350);
     const fs=[0,1,2,3,4,5].map(i=>ftile(sv,240+i*150,345,`p${i+1}.parquet`,{w:140,h:40,size:13,hl:'new'}));
     for(const f of fs) A.pop(f,200);
-    const f2=pill(sv,420,240,'timer','about every 5 minutes',{size:14,h:32}),f3=pill(sv,850,240,'combine','compacts small files',{size:14,h:32});
+    const f2=pill(sv,455,240,'timer','about every 5 minutes',{size:14,h:32}),f3=pill(sv,850,240,'combine','compacts small files',{size:14,h:32});
     await all(A.pop(f2),A.pop(f3));
     const ib=G(sv,0,0,0);rowlab(ib,30,420,'the same idea, inside the broker');
     [['Redpanda','Iceberg Topics'],['Aiven','Iceberg Topics: one copy, two views'],['StreamNative','Ursa']].forEach(([a,b],i)=>pill(ib,[190,560,960][i],470,'server',`${a}: ${b}`,{size:14,h:36,show:1}));

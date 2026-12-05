@@ -102,7 +102,7 @@ slide({id:'occ',wl:520,title:'Two writers at once: optimistic concurrency',
   sub:'No locks while writing. The pointer swap is a compare-and-swap, and the loser retries.',
   cap:'Both writers start from v3. A swaps first. B\'s swap expects v3 but finds v4, so it fails. B checks that A did not touch the same data, rebuilds its metadata on top of v4 and swaps again. Data files are never rewritten for a retry.',
   async play(A){
-    const cat=node(sv,640,90,'book-open','catalog',{r:44});await A.pop(cat);
+    const cat=node(sv,640,84,'book-open','catalog',{r:44,ly:18});await A.pop(cat);
     const cur=pill(sv,640,185,null,'current: v3',{k:'ink',size:17,w:170});await A.pop(cur);
     const setCur=async s=>{const t=cur.querySelector('text');await A.fade(cur,.2,150);t.textContent=s;await A.fade(cur,1,200);await A.pulse(cur,1.1);};
     const wa=node(sv,180,300,'pen-line','writer A',{r:38}),wb=node(sv,1100,300,'pen-line','writer B',{r:38});

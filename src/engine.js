@@ -16,7 +16,9 @@ function E(tag,a={},p){const e=document.createElementNS(NS,tag);for(const k in a
 function G(p,x=0,y=0,o){const g=E('g',{},p);g._x=x;g._y=y;g._s=1;place(g);if(o!=null)g.style.opacity=o;return g;}
 function place(g){g.setAttribute('transform',`translate(${g._x} ${g._y}) scale(${g._s})`);}
 /* text: colour follows the water unless o.fill; y is the absolute y used to decide (o.at) */
-function txt(p,x,y,s,o={}){const at=o.at??y;return E('text',{x,y,'font-size':o.size||20,'font-weight':o.w||800,fill:o.fill||(o.dim?mc(at):tc(at)),'text-anchor':o.a||'middle','dominant-baseline':'central','font-family':o.mono?TH.mono:TH.font,text:s,opacity:o.op},p);}
+/* presentation floor: nothing under 16, and small labels step up so they read from the back of a room; o.raw keeps a size as given */
+function fs(n){return n>=18?n:n>=15?n+2:16;}
+function txt(p,x,y,s,o={}){const at=o.at??y;return E('text',{x,y,'font-size':o.raw?(o.size||20):fs(o.size||20),'font-weight':o.w||800,fill:o.fill||(o.dim?mc(at):tc(at)),'text-anchor':o.a||'middle','dominant-baseline':'central','font-family':o.mono?TH.mono:TH.font,text:s,opacity:o.op},p);}
 function ico(p,name,cx,cy,size,color,sw){if(name&&name.startsWith('logo-')){const g=E('g',{transform:`translate(${cx-size/2} ${cy-size/2}) scale(${size/24})`},p);g.innerHTML=ICONS[name]||'';return g;}
   const g=E('g',{transform:`translate(${cx-size/2} ${cy-size/2}) scale(${size/24})`,fill:'none',stroke:color,'stroke-width':sw||2,'stroke-linecap':'round','stroke-linejoin':'round'},p);g.innerHTML=ICONS[name]||'';return g;}
 function defs(){
@@ -49,8 +51,9 @@ function ftile(p,cx,cy,label,o={}){
   const w=o.w||150,h=o.h||44,g=G(p,cx,cy,o.show?1:0),u=o.under??U(cy);
   card(g,-w/2,-h/2,w,h,{...o,under:u,r:o.r??12});
   const col=o.solid?C.hlInk:o.hl?HL[o.hl]:(u?C.umute:C.acc);
-  if(o.icon!==null)ico(g,o.icon||'file',-w/2+22,0,o.isz||20,col);
-  txt(g,o.icon===null?0:-w/2+40,0,label,{a:o.icon===null?'middle':'start',size:o.size||15,fill:o.solid?C.hlInk:o.hl?HL[o.hl]:(u?C.foam:C.ink),w:o.w800?800:700,mono:o.mono!==false});
+  if(o.icon!==null)ico(g,o.icon||'file',-w/2+19,0,o.isz||17,col);
+  const want=fs(o.size||15),room=w-(o.icon===null?14:42),need=textW(T(label),1)*(o.mono!==false?1.08:1),fit=Math.max(o.size||15,Math.min(want,room/need));
+  txt(g,o.icon===null?0:-w/2+33,0,label,{raw:1,a:o.icon===null?'middle':'start',size:fit,fill:o.solid?C.hlInk:o.hl?HL[o.hl]:(u?C.foam:C.ink),w:o.w800?800:700,mono:o.mono!==false});
   g._w=w;g._h=h;return g;
 }
 /* round icon badge with a label under it */
@@ -65,7 +68,7 @@ function node(p,cx,cy,iconName,label,o={}){
 }
 /* pill: kind 'hl' (orange), 'ink' (navy), 'bad', 'ok', 'frost' (default, follows water) */
 function pill(p,cx,cy,iconName,label,o={}){
-  const h=o.h||42,size=o.size||17,w=o.w||Math.round(textW(T(label),size)*(o.mono?1.08:1)+(iconName?h+16:30));
+  const h=o.h||42,size=o.size||17,w=Math.max(o.w||0,Math.round(textW(T(label),fs(size))*(o.mono?1.08:1)+(iconName?h+16:30)));
   const g=G(p,cx,cy,o.show?1:0),u=o.under??U(cy),k=o.k||'frost';
   const bg={hl:C.hl,ink:C.ink,bad:C.bad,ok:C.ok,vio:C.vio,acc:C.acc}[k];
   const fg=k==='hl'?C.hlInk:k==='ok'?'#06372A':k==='frost'?(u?C.foam:C.ink):'#fff';

@@ -39,7 +39,7 @@ slide({id:'timetravel',wl:300,title:'Time travel: query an old snapshot',
     await A.wait(700);
     await A.fade(q1,0,250);
     const q2=pill(sv,880,220,'search',"FOR TIMESTAMP AS OF 'Wed 12:00'",{k:'ink',mono:1,size:16});await A.pop(q2);
-    const mark=G(sv,0,0,0);E('line',{x1:729,y1:90,x2:729,y2:150,stroke:C.hl,'stroke-width':3,'stroke-dasharray':'5 5'},mark);txt(mark,729,74,'Wed 12:00',{size:13,fill:'#C77800'});
+    const mark=G(sv,0,0,0);E('line',{x1:729,y1:90,x2:729,y2:150,stroke:C.hl,'stroke-width':3,'stroke-dasharray':'5 5'},mark);txt(mark,737,76,'Wed 12:00',{a:'start',size:13,fill:'#C77800'});
     await A.fade(mark,1,300);
     await all(A.to(ring,{x:SX[2]},700),A.fade(st[1],.3,400));await A.fade(st[2],1,300);await A.pulse(st[2],1.06);
     const n=pill(sv,660,555,null,'snapshot 3: last commit before Wed 12:00',{size:15,h:36});await A.pop(n);
@@ -77,7 +77,7 @@ slide({id:'expire',wl:300,title:'Expiring snapshots',
     const tl=timeline(sv,120,{show:1});const st=stacks(sv,380,{show:1});
     const q=pill(sv,400,220,'trash-2',"expire_snapshots(older_than => 'Wed')",{k:'ink',mono:1,size:15});await A.pop(q);
     await A.wait(300);
-    const xs=[0,1].map(i=>badge(sv,SX[i]+20,100,'del','x',{r:13}));
+    const xs=[0,1].map(i=>badge(sv,SX[i]+32,110,'del','x',{r:13}));
     for(const x of xs) await A.pop(x,220);
     await all(A.fade(tl._dots[0],.25,400),A.fade(tl._dots[1],.25,400),A.fade(st[0],.25,400),A.fade(st[1],.25,400));
     // f1 is gone for good, f2 is kept by snapshot 3
