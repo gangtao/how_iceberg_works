@@ -13,6 +13,7 @@
     if(PAUSED)setPause(false);
     const S=SLIDES[i];
     document.getElementById('num').textContent=String(i+1).padStart(2,'0')+' / '+SLIDES.length;
+    document.querySelector('.head').style.display=S.nohead?'none':'';
     document.getElementById('ttl').textContent=T(S.title);
     document.getElementById('sub').textContent=T(S.sub||'');
     document.getElementById('cap').textContent=T(S.cap||'');

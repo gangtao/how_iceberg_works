@@ -17,7 +17,7 @@ function seabed(p,y,n=8,o={}){const g=G(p,0,0,0);const w=o.w||132,gap=o.gap||10,
   if(o.label)rowlab(g,30,y-40,o.label);return g;}
 
 /* ===== cover ===== */
-slide({id:'cover',wl:360,berg:[640,175,260],title:'How Apache Iceberg Works',
+slide({id:'cover',nohead:1,wl:360,berg:[640,175,260],title:'How Apache Iceberg Works',
   sub:'An open table format: how a pile of files in object storage becomes a reliable table.',
   cap:'Like an iceberg, the part you see is small: a small amount of metadata on top of a huge mass of data files. The rest of the deck shows how that small top part runs the whole table. Press → to start.',
   async play(A){
