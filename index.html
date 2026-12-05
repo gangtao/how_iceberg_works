@@ -485,7 +485,11 @@ const ZH={
 "small files, written at every commit": "文件小，每次提交都要写",
 "queries read a few columns of many rows": "查询只读很多行里的几列",
 "similar values together compress well": "同类数据放在一起，压缩率高",
-"cost: wide tables make manifest stats large; v4 moves to column-oriented stats": "代价：列很多时清单里的统计信息会很大，v4 改为按列组织统计"
+"cost: wide tables make manifest stats large; v4 moves to column-oriented stats": "代价：列很多时清单里的统计信息会很大，v4 改为按列组织统计",
+"Preview": "预览",
+"Isometric stack preview": "等距堆叠风格预览",
+"1 → many": "1 → 很多",
+"one pointer fans out to every file": "一个指针，展开到所有文件"
 };
 /* patterns for numbers that are built while animating */
 const ZH_DAY={Mon:'周一',Tue:'周二',Wed:'周三',Thu:'周四',Fri:'周五'};
@@ -536,6 +540,7 @@ function defs(){
 }
 /* background: sky, sea, wave line; o.berg = [cx, tipTop, width] draws a faint iceberg */
 function scene(wl,o={}){
+  if(o.iso){WL=600;E('rect',{x:0,y:0,width:1280,height:600,fill:'#F6F3EE'});return;} // isometric preview: plain paper, no water
   WL=wl;
   if(wl>0)E('rect',{x:0,y:0,width:1280,height:wl,fill:'url(#sky)'});
   if(wl<600)E('rect',{x:0,y:wl,width:1280,height:600-wl,fill:'url(#sea)'});
@@ -1597,6 +1602,7 @@ const ORDER=[
   ['Upkeep',['compaction','housekeeping','next','end']]];
 (()=>{const by={};SLIDES.forEach(s=>by[s.id]=s);const out=[];for(const [g,ids] of ORDER)for(const id of ids){const s=by[id];if(!s){console.warn('missing slide',id);continue;}s.group=g;out.push(s);}SLIDES.length=0;out.forEach(s=>SLIDES.push(s));})();
 
+// __ISO__
 /* Deck navigation: section bar, keyboard, replay, auto-play, #hash deep links. */
 (()=>{
   const groups=[];SLIDES.forEach((s,i)=>{let g=groups.find(x=>x.name===s.group);if(!g){g={name:s.group,idx:[]};groups.push(g);}g.idx.push(i);});
@@ -1619,7 +1625,7 @@ const ORDER=[
     groups.forEach(g=>g.el.classList.toggle('on',g.idx.includes(i)));
     nav.querySelectorAll('i').forEach(d=>{const k=+d.dataset.i;d.classList.toggle('on',k===i);d.classList.toggle('seen',seen.has(k));});
     if(location.hash!=='#'+(i+1))history.replaceState(null,'','#'+(i+1));
-    sv.innerHTML='';defs();scene(S.wl??200,{berg:S.berg,bergOp:S.bergOp});
+    sv.innerHTML='';defs();scene(S.wl??200,{berg:S.berg,bergOp:S.bergOp,iso:S.iso});
     const A=RUN=new Run();window.__deck.done=false;
     S.play(A).then(()=>{if(!A.alive)return;window.__deck.done=true;if(auto&&cur<SLIDES.length-1)A.wait(2600).then(()=>{if(A.alive&&auto)go(cur+1);},()=>{});})
       .catch(e=>{if(e!==ABORT)console.error(e);});

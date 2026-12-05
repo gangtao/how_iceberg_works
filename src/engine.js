@@ -31,6 +31,7 @@ function defs(){
 }
 /* background: sky, sea, wave line; o.berg = [cx, tipTop, width] draws a faint iceberg */
 function scene(wl,o={}){
+  if(o.iso){WL=600;E('rect',{x:0,y:0,width:1280,height:600,fill:'#F6F3EE'});return;} // isometric preview: plain paper, no water
   WL=wl;
   if(wl>0)E('rect',{x:0,y:0,width:1280,height:wl,fill:'url(#sky)'});
   if(wl<600)E('rect',{x:0,y:wl,width:1280,height:600-wl,fill:'url(#sea)'});

@@ -20,7 +20,7 @@
     groups.forEach(g=>g.el.classList.toggle('on',g.idx.includes(i)));
     nav.querySelectorAll('i').forEach(d=>{const k=+d.dataset.i;d.classList.toggle('on',k===i);d.classList.toggle('seen',seen.has(k));});
     if(location.hash!=='#'+(i+1))history.replaceState(null,'','#'+(i+1));
-    sv.innerHTML='';defs();scene(S.wl??200,{berg:S.berg,bergOp:S.bergOp});
+    sv.innerHTML='';defs();scene(S.wl??200,{berg:S.berg,bergOp:S.bergOp,iso:S.iso});
     const A=RUN=new Run();window.__deck.done=false;
     S.play(A).then(()=>{if(!A.alive)return;window.__deck.done=true;if(auto&&cur<SLIDES.length-1)A.wait(2600).then(()=>{if(A.alive&&auto)go(cur+1);},()=>{});})
       .catch(e=>{if(e!==ABORT)console.error(e);});

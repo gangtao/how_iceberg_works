@@ -418,5 +418,9 @@
 "small files, written at every commit": "文件小，每次提交都要写",
 "queries read a few columns of many rows": "查询只读很多行里的几列",
 "similar values together compress well": "同类数据放在一起，压缩率高",
-"cost: wide tables make manifest stats large; v4 moves to column-oriented stats": "代价：列很多时清单里的统计信息会很大，v4 改为按列组织统计"
+"cost: wide tables make manifest stats large; v4 moves to column-oriented stats": "代价：列很多时清单里的统计信息会很大，v4 改为按列组织统计",
+"Preview": "预览",
+"Isometric stack preview": "等距堆叠风格预览",
+"1 → many": "1 → 很多",
+"one pointer fans out to every file": "一个指针，展开到所有文件"
 }
