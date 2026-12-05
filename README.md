@@ -26,7 +26,7 @@ Numbers marked "illustrative" are examples to show the mechanism, not benchmarks
 
 ## Use
 
-Open `index.html` in a browser. Keys: `←` `→` to move, `P` to pause, `R` to replay. Swipe works on phones. `Auto-play` steps through the whole deck. Deep link to a slide with `#n`, speed up with `?speed=2`. The language switch is built in but hidden until `src/zh.json` has Chinese text.
+Open `index.html` in a browser. Keys: `←` `→` to move, `P` to pause, `R` to replay. Swipe works on phones. `Auto-play` steps through the whole deck. Deep link to a slide with `#n`, speed up with `?speed=2`. The `中文` / `EN` button switches language in place; `?lang=zh` opens the Chinese version directly.
 
 `styles/index.html` holds the five style options the waterline style was chosen from, and [PLAN.md](PLAN.md) the slide plan.
 
@@ -41,7 +41,7 @@ python3 tools/build.py
 - `src/deck.html` page shell and CSS
 - `src/engine.js` waterline drawing helpers (scene, cards, file tiles, nodes, pills, arrows) and the animation runner
 - `src/slides1.js` … `slides5.js` one `slide({id, wl, ...})` call per slide, where `wl` is the waterline height; `slides9.js` sets the running order
-- `src/boot.js` navigation, `src/i18n.js` + `src/zh.json` the language switch
+- `src/boot.js` navigation, `src/i18n.js` + `src/zh.json` the Chinese text (every new or changed English label needs an entry in `zh.json`)
 - `src/icons.json` [Lucide](https://lucide.dev) icon paths (ISC license)
 - `src/logos/` logos used only to identify each project: the Apache Iceberg mark from the [Iceberg site sources](https://github.com/apache/iceberg/tree/main/site), engine and Kafka marks from [Simple Icons](https://simpleicons.org) (CC0), Confluent from its GitHub organization avatar. They belong to their owners.
 
