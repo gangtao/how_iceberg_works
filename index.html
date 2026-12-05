@@ -11,10 +11,10 @@
 :root{--bg1:#EEF6FC;--bg2:#D9EAF6;--ink:#123B5E;--mute:#5E7C96;--rule:#BFD6E8;--card:#FFFFFF;--a:#2C79B8;--hl:#FFB547;color-scheme:light}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:linear-gradient(180deg,var(--bg1),var(--bg2)) fixed;color:var(--ink);font-family:Nunito,"Noto Sans SC",system-ui,sans-serif}
-.wrap{max-width:1320px;margin:0 auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:10px}
+.wrap{max-width:max(960px,min(100vw,calc((100vh - 370px)*2.1333)));margin:0 auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:10px}
 nav{display:flex;gap:6px;min-width:0}
 nav .grp{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px;border:0;background:none;padding:0;cursor:pointer;text-align:left;font:inherit;color:inherit}
-nav .grp b{font-size:clamp(11px,1.2vw,14px);font-weight:800;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav .grp b{font-size:clamp(11px,1.1vw,18px);font-weight:800;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 nav .grp.on b{color:var(--ink)}
 nav .dots{display:flex;gap:3px}
 nav .dots i{flex:1;height:6px;border-radius:3px;background:var(--rule);transition:background .3s}
@@ -23,12 +23,12 @@ nav .dots i.on{background:var(--ink)}
 .stage{position:relative;background:var(--card);border-radius:22px;box-shadow:0 12px 30px rgba(11,42,72,.14);overflow:hidden}
 .head{padding:20px 30px 14px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
 .head .num{display:none}
-.head h1{margin:0;font-size:clamp(22px,3vw,34px);font-weight:900;line-height:1.15}
-.head p{margin:0;flex-basis:100%;color:var(--mute);font-weight:700;font-size:clamp(13px,1.5vw,16px)}
+.head h1{margin:0;font-size:clamp(22px,2.6vw,46px);font-weight:900;line-height:1.15}
+.head p{margin:0;flex-basis:100%;color:var(--mute);font-weight:700;font-size:clamp(14px,1.45vw,24px)}
 svg#sv text{font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
 svg#sv{display:block;width:100%;height:auto;background:#0B2A48}
 #sub:empty{display:none}
-.cap{padding:14px 30px 18px;font-size:clamp(14px,1.6vw,18px);font-weight:700;color:var(--ink);min-height:3.4em}
+.cap{padding:14px 30px 18px;font-size:clamp(15px,1.55vw,26px);font-weight:700;color:var(--ink);min-height:3.4em}
 .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ctl button{border:0;background:var(--card);color:var(--ink);height:38px;min-width:42px;padding:0 14px;border-radius:12px;cursor:pointer;font:800 14px Nunito,"Noto Sans SC",sans-serif;box-shadow:0 2px 0 #BFD6E8}
 .ctl button.on{background:#FFB547;color:#3A2A00}
@@ -509,7 +509,9 @@ function E(tag,a={},p){const e=document.createElementNS(NS,tag);for(const k in a
 function G(p,x=0,y=0,o){const g=E('g',{},p);g._x=x;g._y=y;g._s=1;place(g);if(o!=null)g.style.opacity=o;return g;}
 function place(g){g.setAttribute('transform',`translate(${g._x} ${g._y}) scale(${g._s})`);}
 /* text: colour follows the water unless o.fill; y is the absolute y used to decide (o.at) */
-function txt(p,x,y,s,o={}){const at=o.at??y;return E('text',{x,y,'font-size':o.size||20,'font-weight':o.w||800,fill:o.fill||(o.dim?mc(at):tc(at)),'text-anchor':o.a||'middle','dominant-baseline':'central','font-family':o.mono?TH.mono:TH.font,text:s,opacity:o.op},p);}
+/* presentation floor: nothing under 16, and small labels step up so they read from the back of a room; o.raw keeps a size as given */
+function fs(n){return n>=18?n:n>=15?n+2:16;}
+function txt(p,x,y,s,o={}){const at=o.at??y;return E('text',{x,y,'font-size':o.raw?(o.size||20):fs(o.size||20),'font-weight':o.w||800,fill:o.fill||(o.dim?mc(at):tc(at)),'text-anchor':o.a||'middle','dominant-baseline':'central','font-family':o.mono?TH.mono:TH.font,text:s,opacity:o.op},p);}
 function ico(p,name,cx,cy,size,color,sw){if(name&&name.startsWith('logo-')){const g=E('g',{transform:`translate(${cx-size/2} ${cy-size/2}) scale(${size/24})`},p);g.innerHTML=ICONS[name]||'';return g;}
   const g=E('g',{transform:`translate(${cx-size/2} ${cy-size/2}) scale(${size/24})`,fill:'none',stroke:color,'stroke-width':sw||2,'stroke-linecap':'round','stroke-linejoin':'round'},p);g.innerHTML=ICONS[name]||'';return g;}
 function defs(){
@@ -542,8 +544,9 @@ function ftile(p,cx,cy,label,o={}){
   const w=o.w||150,h=o.h||44,g=G(p,cx,cy,o.show?1:0),u=o.under??U(cy);
   card(g,-w/2,-h/2,w,h,{...o,under:u,r:o.r??12});
   const col=o.solid?C.hlInk:o.hl?HL[o.hl]:(u?C.umute:C.acc);
-  if(o.icon!==null)ico(g,o.icon||'file',-w/2+22,0,o.isz||20,col);
-  txt(g,o.icon===null?0:-w/2+40,0,label,{a:o.icon===null?'middle':'start',size:o.size||15,fill:o.solid?C.hlInk:o.hl?HL[o.hl]:(u?C.foam:C.ink),w:o.w800?800:700,mono:o.mono!==false});
+  if(o.icon!==null)ico(g,o.icon||'file',-w/2+19,0,o.isz||17,col);
+  const want=fs(o.size||15),room=w-(o.icon===null?14:42),need=textW(T(label),1)*(o.mono!==false?1.08:1),fit=Math.max(o.size||15,Math.min(want,room/need));
+  txt(g,o.icon===null?0:-w/2+33,0,label,{raw:1,a:o.icon===null?'middle':'start',size:fit,fill:o.solid?C.hlInk:o.hl?HL[o.hl]:(u?C.foam:C.ink),w:o.w800?800:700,mono:o.mono!==false});
   g._w=w;g._h=h;return g;
 }
 /* round icon badge with a label under it */
@@ -558,7 +561,7 @@ function node(p,cx,cy,iconName,label,o={}){
 }
 /* pill: kind 'hl' (orange), 'ink' (navy), 'bad', 'ok', 'frost' (default, follows water) */
 function pill(p,cx,cy,iconName,label,o={}){
-  const h=o.h||42,size=o.size||17,w=o.w||Math.round(textW(T(label),size)*(o.mono?1.08:1)+(iconName?h+16:30));
+  const h=o.h||42,size=o.size||17,w=Math.max(o.w||0,Math.round(textW(T(label),fs(size))*(o.mono?1.08:1)+(iconName?h+16:30)));
   const g=G(p,cx,cy,o.show?1:0),u=o.under??U(cy),k=o.k||'frost';
   const bg={hl:C.hl,ink:C.ink,bad:C.bad,ok:C.ok,vio:C.vio,acc:C.acc}[k];
   const fg=k==='hl'?C.hlInk:k==='ok'?'#06372A':k==='frost'?(u?C.foam:C.ink):'#fff';
@@ -677,7 +680,7 @@ slide({id:'lake',wl:330,title:'First, why: tables moved onto object storage',
   cap:'A warehouse keeps storage and compute inside one product. A data lake splits them: data sits as open files such as Parquet in cheap object storage, and any engine can read it. What gets lost is the table itself. Something has to say which files belong to it, with what schema, as of which moment.',
   async play(A){
     const wh=node(sv,150,105,'database','data warehouse',{r:40,sub:'storage + engine in one box'});await A.pop(wh);
-    const p1=pill(sv,150,250,'lock','one engine, costly to grow',{size:15});await A.pop(p1);
+    const p1=pill(sv,172,250,'lock','one engine, costly to grow',{size:15});await A.pop(p1);
     const a=arr(sv,290,105,400,105,{c:'hl'});const al=G(sv,0,0,0);txt(al,345,78,'data lake',{size:16,w:900});
     await A.draw(a,400);await A.fade(al,1,250);
     const st=G(sv,0,0,0);rowlab(st,30,365,'object storage: cheap, nearly unlimited');await A.fade(st,1,250);
@@ -1006,7 +1009,7 @@ slide({id:'occ',wl:520,title:'Two writers at once: optimistic concurrency',
   sub:'No locks while writing. The pointer swap is a compare-and-swap, and the loser retries.',
   cap:'Both writers start from v3. A swaps first. B\'s swap expects v3 but finds v4, so it fails. B checks that A did not touch the same data, rebuilds its metadata on top of v4 and swaps again. Data files are never rewritten for a retry.',
   async play(A){
-    const cat=node(sv,640,90,'book-open','catalog',{r:44});await A.pop(cat);
+    const cat=node(sv,640,84,'book-open','catalog',{r:44,ly:18});await A.pop(cat);
     const cur=pill(sv,640,185,null,'current: v3',{k:'ink',size:17,w:170});await A.pop(cur);
     const setCur=async s=>{const t=cur.querySelector('text');await A.fade(cur,.2,150);t.textContent=s;await A.fade(cur,1,200);await A.pulse(cur,1.1);};
     const wa=node(sv,180,300,'pen-line','writer A',{r:38}),wb=node(sv,1100,300,'pen-line','writer B',{r:38});
@@ -1130,7 +1133,7 @@ slide({id:'timetravel',wl:300,title:'Time travel: query an old snapshot',
     await A.wait(700);
     await A.fade(q1,0,250);
     const q2=pill(sv,880,220,'search',"FOR TIMESTAMP AS OF 'Wed 12:00'",{k:'ink',mono:1,size:16});await A.pop(q2);
-    const mark=G(sv,0,0,0);E('line',{x1:729,y1:90,x2:729,y2:150,stroke:C.hl,'stroke-width':3,'stroke-dasharray':'5 5'},mark);txt(mark,729,74,'Wed 12:00',{size:13,fill:'#C77800'});
+    const mark=G(sv,0,0,0);E('line',{x1:729,y1:90,x2:729,y2:150,stroke:C.hl,'stroke-width':3,'stroke-dasharray':'5 5'},mark);txt(mark,737,76,'Wed 12:00',{a:'start',size:13,fill:'#C77800'});
     await A.fade(mark,1,300);
     await all(A.to(ring,{x:SX[2]},700),A.fade(st[1],.3,400));await A.fade(st[2],1,300);await A.pulse(st[2],1.06);
     const n=pill(sv,660,555,null,'snapshot 3: last commit before Wed 12:00',{size:15,h:36});await A.pop(n);
@@ -1168,7 +1171,7 @@ slide({id:'expire',wl:300,title:'Expiring snapshots',
     const tl=timeline(sv,120,{show:1});const st=stacks(sv,380,{show:1});
     const q=pill(sv,400,220,'trash-2',"expire_snapshots(older_than => 'Wed')",{k:'ink',mono:1,size:15});await A.pop(q);
     await A.wait(300);
-    const xs=[0,1].map(i=>badge(sv,SX[i]+20,100,'del','x',{r:13}));
+    const xs=[0,1].map(i=>badge(sv,SX[i]+32,110,'del','x',{r:13}));
     for(const x of xs) await A.pop(x,220);
     await all(A.fade(tl._dots[0],.25,400),A.fade(tl._dots[1],.25,400),A.fade(st[0],.25,400),A.fade(st[1],.25,400));
     // f1 is gone for good, f2 is kept by snapshot 3
@@ -1416,7 +1419,7 @@ slide({id:'topic-table',wl:270,title:'A topic that is also a table',
     await A.draw(arr(sv,580,152,580,312,{c:'hl'}),350);
     const fs=[0,1,2,3,4,5].map(i=>ftile(sv,240+i*150,345,`p${i+1}.parquet`,{w:140,h:40,size:13,hl:'new'}));
     for(const f of fs) A.pop(f,200);
-    const f2=pill(sv,420,240,'timer','about every 5 minutes',{size:14,h:32}),f3=pill(sv,850,240,'combine','compacts small files',{size:14,h:32});
+    const f2=pill(sv,455,240,'timer','about every 5 minutes',{size:14,h:32}),f3=pill(sv,850,240,'combine','compacts small files',{size:14,h:32});
     await all(A.pop(f2),A.pop(f3));
     const ib=G(sv,0,0,0);rowlab(ib,30,420,'the same idea, inside the broker');
     [['Redpanda','Iceberg Topics'],['Aiven','Iceberg Topics: one copy, two views'],['StreamNative','Ursa']].forEach(([a,b],i)=>pill(ib,[190,560,960][i],470,'server',`${a}: ${b}`,{size:14,h:36,show:1}));
