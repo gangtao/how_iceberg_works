@@ -2,6 +2,8 @@
 
 An animated slide deck that explains how the Apache Iceberg table format works, one idea per slide, with simple animated diagrams instead of paragraphs.
 
+**View it online:** [gangtao.github.io/how_iceberg_works](https://gangtao.github.io/how_iceberg_works/) · [中文版](https://gangtao.github.io/how_iceberg_works/?lang=zh)
+
 The style is an iceberg at the waterline: the small metadata (catalog, metadata file, manifest list, manifests) sits above the water, the big mass of data files below it.
 
 Companion projects: [how_agent_works](https://github.com/gangtao/how_agent_works), [how_harness_works](https://github.com/gangtao/how_harness_works).
@@ -27,7 +29,7 @@ Numbers marked "illustrative" are examples to show the mechanism, not benchmarks
 
 ## Use
 
-Open `index.html` in a browser. Keys: `←` `→` to move, `P` to pause, `R` to replay. Swipe works on phones. `Auto-play` steps through the whole deck. Deep link to a slide with `#n`, speed up with `?speed=2`. The `中文` / `EN` button switches language in place; `?lang=zh` opens the Chinese version directly.
+Open the [online version](https://gangtao.github.io/how_iceberg_works/), or open `index.html` in a browser. The site is served by GitHub Pages from the `main` branch, so a merge to `main` updates it (rebuild `index.html` first, see below). Keys: `←` `→` to move, `P` to pause, `R` to replay. Swipe works on phones. `Auto-play` steps through the whole deck. Deep link to a slide with `#n`, speed up with `?speed=2`. The `中文` / `EN` button switches language in place; `?lang=zh` opens the Chinese version directly.
 
 `styles/index.html` holds the five style options the waterline style was chosen from, and [PLAN.md](PLAN.md) the slide plan.
 
