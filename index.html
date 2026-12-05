@@ -982,8 +982,9 @@ slide({id:'commit',wl:230,title:'A commit in five steps',
     const rd=pill(sv,130,130,'eye','readers see v3',{size:14,h:34,show:1});
     const steps=['write data files','write a manifest','write a manifest list','write metadata v4','swap the pointer'];
     const sp=steps.map((s,i)=>pill(sv,1085,300+i*54,null,`${i+1}  ${s}`,{w:290,size:15,h:40}));
-    sp.forEach(p=>A.fade(p,.45,300));await A.wait(300);
-    const on=async i=>{await A.fade(sp[i],1,200);const r=sp[i].querySelector('rect');r.setAttribute('stroke',C.hl);r.setAttribute('stroke-width',3);};
+    /* each step appears when it starts; the current one is outlined, earlier ones go back to plain */
+    const on=async i=>{if(i){const r0=sp[i-1].querySelector('rect');r0.setAttribute('stroke',sp[i-1]._st);r0.setAttribute('stroke-width',1.6);}
+      const r=sp[i].querySelector('rect');sp[i]._st=r.getAttribute('stroke');r.setAttribute('stroke',C.hl);r.setAttribute('stroke-width',3);await A.pop(sp[i],260);};
     // 1 data files
     await on(0);const f7=ftile(sv,720,485,'f7.parquet',{w:122,h:40,size:13,hl:'new'}),f8=ftile(sv,860,485,'f8.parquet',{w:122,h:40,size:13,hl:'new'});
     await A.pop(f7);await A.pop(f8);await A.wait(700);
@@ -1459,7 +1460,7 @@ slide({id:'streamhouse',wl:330,title:'The streamhouse',
     txt(hd,640,68,'so that applications and AI agents can act on it',{size:15,dim:1,w:700});await A.fade(hd,1,350);
     const P=[['logo-kafka','Stream','Kafka'],['plug','Connect','connectors'],['logo-flink','Process','Flink'],['shield','Govern','schemas, lineage'],['search','Query','Tableflow and more']];
     const ns=P.map(([ic,l,s],i)=>node(sv,200+i*180,170,ic,l,{r:34,isz:ic.startsWith('logo')?40:32,ls:17,ly:18,sub:s}));
-    for(let i=0;i<5;i++){await A.pop(ns[i],240);if(i)A.draw(arr(sv,200+(i-1)*180+38,170,200+i*180-40,170,{sw:3}),200);}
+    for(let i=0;i<5;i++){if(i)await A.draw(arr(sv,200+(i-1)*180+38,170,200+i*180-40,170,{sw:3}),200);await A.pop(ns[i],240);}
     const ag=node(sv,1170,120,'bot','AI agents',{r:30,isz:30,ls:15,ly:14}),ap=node(sv,1170,235,'zap','apps',{r:30,isz:30,ls:15,ly:14});
     await all(A.pop(ag),A.pop(ap));
     await all(A.draw(arr(sv,960,160,1130,124,{sw:3}),300),A.draw(arr(sv,960,182,1130,230,{sw:3}),300));
