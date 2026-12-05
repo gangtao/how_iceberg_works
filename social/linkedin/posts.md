@@ -1,4 +1,4 @@
-# Iceberg in six short animations: LinkedIn series (one idea per post)
+# Iceberg in seven short animations: LinkedIn series (one idea per post)
 
 Site: https://gangtao.github.io/how_iceberg_works/
 
@@ -15,7 +15,7 @@ Top to bottom, five layers:
 
 Everything above the waterline is tiny (kilobytes to megabytes). Everything below can be petabytes. Engines read the small part first, and that is where the speed and the safety come from.
 
-Iceberg in six short animations, 1 of 6. Full animated deck (40 slides, free): https://gangtao.github.io/how_iceberg_works/
+Iceberg in seven short animations, 1 of 7. Full animated deck (40 slides, free): https://gangtao.github.io/how_iceberg_works/
 
 #ApacheIceberg #DataEngineering #Lakehouse #DataLake
 
@@ -32,7 +32,7 @@ It walks down the tree:
 
 Planning becomes a few small file reads, not a crawl over millions of objects. On object storage, where listing is slow, that is the difference between seconds and minutes.
 
-Iceberg in six short animations, 2 of 6. Full animated deck: https://gangtao.github.io/how_iceberg_works/
+Iceberg in seven short animations, 2 of 7. Full animated deck: https://gangtao.github.io/how_iceberg_works/
 
 #ApacheIceberg #DataEngineering #Lakehouse #QueryPerformance
 
@@ -49,7 +49,7 @@ A commit is five steps, built bottom-up:
 
 Only step 5 is visible to anyone. Before the swap, readers see the old version. After it, they see the new one. No one ever sees half a write. If two writers race, one swap wins and the other retries on top of it.
 
-Iceberg in six short animations, 3 of 6. Full animated deck: https://gangtao.github.io/how_iceberg_works/
+Iceberg in seven short animations, 3 of 7. Full animated deck: https://gangtao.github.io/how_iceberg_works/
 
 #ApacheIceberg #DataEngineering #Lakehouse #ACID
 
@@ -65,7 +65,7 @@ SELECT * FROM db.events FOR TIMESTAMP AS OF '2026-12-02 12:00:00'
 
 The engine picks the last snapshot committed before that time and reads exactly the files it lists. Nothing is copied or restored. The same mechanism gives you rollback, tags and branches.
 
-Iceberg in six short animations, 4 of 6. Full animated deck: https://gangtao.github.io/how_iceberg_works/
+Iceberg in seven short animations, 4 of 7. Full animated deck: https://gangtao.github.io/how_iceberg_works/
 
 #ApacheIceberg #DataEngineering #Lakehouse #TimeTravel
 
@@ -81,7 +81,7 @@ Apache Iceberg tracks every column by a numeric id, not by its name or position.
 
 That is why schema changes are a metadata operation, and why they are safe. In formats that match columns by name or position, a rename or a reorder can silently return the wrong data.
 
-Iceberg in six short animations, 5 of 6. Full animated deck: https://gangtao.github.io/how_iceberg_works/
+Iceberg in seven short animations, 5 of 7. Full animated deck: https://gangtao.github.io/how_iceberg_works/
 
 #ApacheIceberg #DataEngineering #Lakehouse #SchemaEvolution
 
@@ -97,6 +97,27 @@ Other transforms: month, hour, bucket(16, user_id), truncate(4, sku).
 
 Because the layout lives in metadata, you can also change it later without rewriting old data.
 
-Iceberg in six short animations, 6 of 6. Full animated deck: https://gangtao.github.io/how_iceberg_works/
+Iceberg in seven short animations, 6 of 7. Full animated deck: https://gangtao.github.io/how_iceberg_works/
 
 #ApacheIceberg #DataEngineering #Lakehouse #BigData
+
+## 7 · iceberg-7-streamhouse.mp4
+
+Where does Apache Iceberg fit when your data never stops moving? In the streamhouse.
+
+The idea: keep the current state of the business flowing as streams, and land the same data as open Iceberg tables for everything else.
+
+Above the waterline is the hot path, in milliseconds:
+• Stream: Kafka carries the events
+• Connect: connectors bring data in and out
+• Process: Flink transforms it as it arrives
+• Govern: schemas and lineage
+• Query: applications and AI agents act on the live state
+
+Below the waterline is the cold path, in minutes: the full history as Iceberg tables. A topic is published as a table, so there is no separate batch pipeline to build, and Spark, Trino or Snowflake all read the same files.
+
+In September 2026, Aiven, Confluent, Redpanda, StreamNative and Ververica formed a vendor-neutral Streamhouse Working Group to define the category in the open. Iceberg is the piece they all agree on.
+
+Iceberg in seven short animations, 7 of 7. Full animated deck: https://gangtao.github.io/how_iceberg_works/
+
+#ApacheIceberg #Streamhouse #DataStreaming #ApacheKafka #ApacheFlink
