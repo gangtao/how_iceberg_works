@@ -5,12 +5,10 @@ if(LANG!=='zh')LANG='en';
 document.documentElement.lang=LANG==='zh'?'zh-CN':'en';
 const ZH=__ZH__;
 /* patterns for numbers that are built while animating */
+const ZH_DAY={Mon:'周一',Tue:'周二',Wed:'周三',Thu:'周四',Fri:'周五'};
 const ZH_RE=[
-  [/^~(\d[\d.,]*[KkM]?) lines$/,'约 $1 行'],[/^(\d[\d.,]*[KkM]?) lines$/,'$1 行'],
-  [/^(\d[\d.,]*[KkM]?) core$/,'核心 $1'],[/^\((\d[\d.,]*[KkM]?) repo\)$/,'（仓库 $1）'],
-  [/^\((\d+) tools\)$/,'（$1 个工具）'],[/^event (\d+)$/,'事件 $1'],
-  [/^id (\d+) · parent (.+)$/,'id $1 · 父 $2'],[/^compacts at (.+)$/,'$1 时压缩'],
-  [/^(\d[\d.,]*k?) tokens$/,'$1 Token']];
+  [/^snapshot (\d+)$/,'快照 $1'],[/^row group (\d+)$/,'行组 $1'],[/^current: (v\d+)$/,'当前：$1'],
+  [/^(Mon|Tue|Wed|Thu|Fri) (\d\d:\d\d)$/,(m,d,t)=>ZH_DAY[d]+' '+t]];
 function T(s){
   if(LANG!=='zh'||s==null)return s;s=String(s);const k=s.trim();if(k!==s&&Object.prototype.hasOwnProperty.call(ZH,k))return ZH[k];
   if(Object.prototype.hasOwnProperty.call(ZH,s))return ZH[s];

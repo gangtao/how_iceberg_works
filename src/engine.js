@@ -6,7 +6,7 @@ const NS='http://www.w3.org/2000/svg';
 const sv=document.getElementById('sv');
 const C={ink:'#123B5E',acc:'#2C79B8',mute:'#5E7C96',ice:'#9FD6F5',foam:'#EAF6FD',umute:'#BFE3F7',
   hl:'#FFB547',hlInk:'#3A2A00',bad:'#FF7A6B',ok:'#4FD1A1',vio:'#B9A7F5',navy:'#0C2C4C'};
-const TH={font:'Nunito, "Noto Sans SC", sans-serif',mono:'"JetBrains Mono", monospace'};
+const TH={font:'Nunito, "Noto Sans SC", sans-serif',mono:'"JetBrains Mono", "Noto Sans SC", monospace'};
 let WL=200;
 const U=y=>y>WL; // under water?
 const tc=y=>U(y)?C.foam:C.ink, mc=y=>U(y)?C.umute:C.mute, lc=y=>U(y)?C.ice:C.acc;
