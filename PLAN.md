@@ -1,4 +1,4 @@
-# Slide plan (39 slides, 10 sections)
+# Slide plan (40 slides, 10 sections)
 
 One concept per slide, each an animated diagram with few words. English first, with the 中文/EN switch like the harness deck. Numbers marked "illustrative" are examples, not benchmarks.
 
@@ -25,6 +25,7 @@ One concept per slide, each an animated diagram with few words. English first, w
 - Manifest list: one per snapshot; each row summarizes a manifest's partition range and file counts.
 - Manifest: data files with partition value, row count, per-column min/max; entries marked added / existing / deleted.
 - Data files: immutable Parquet (row groups, column chunks); changes add files, never edit them.
+- Why three formats: JSON for the small metadata file, Avro (rows) for manifests, Parquet (columns) for data; the cost on wide tables and what v4 changes.
 
 ## 3 · Reading a table (3)
 

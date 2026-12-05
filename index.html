@@ -473,7 +473,19 @@ const ZH={
 "hidden partitions that can change": "隐藏分区，还能更换",
 "tied to one engine": "绑定一个引擎",
 "open spec, many engines": "开放规范，多种引擎",
-"one move: the table is defined by metadata, not by folders": "关键一步：表由元数据定义，而不是由文件夹定义"
+"one move: the table is defined by metadata, not by folders": "关键一步：表由元数据定义，而不是由文件夹定义",
+"Why three file formats": "为什么用三种文件格式",
+"Each layer uses the format that fits how it is read and written.": "每一层都选了最适合自己读写方式的格式。",
+"The metadata file is small and every catalog and tool reads it, so plain JSON is enough. Manifests are read a whole entry at a time and written at every commit, which suits a row format like Avro. Data files are scanned a few columns at a time, which suits a column format like Parquet (ORC and Avro are allowed too). The cost: on very wide tables, per-column stats make manifests large, which format v4 addresses.": "元数据文件很小，各种目录和工具都要读，用普通的 JSON 就够了。清单是整条整条地读，每次提交都要写，适合 Avro 这样的行存格式。数据文件每次只扫很多行里的几列，适合 Parquet 这样的列存格式（规范也允许 ORC 和 Avro）。代价是：表的列很多时，每列的统计信息会把清单撑大，v4 格式正在解决这个问题。",
+"Avro: row by row": "Avro：按行存",
+"Parquet: column by column": "Parquet：按列存",
+"small, human-readable": "很小，人能直接看懂",
+"read by every catalog and tool": "各种目录和工具都要读",
+"planning reads whole entries": "规划查询时整条整条地读",
+"small files, written at every commit": "文件小，每次提交都要写",
+"queries read a few columns of many rows": "查询只读很多行里的几列",
+"similar values together compress well": "同类数据放在一起，压缩率高",
+"cost: wide tables make manifest stats large; v4 moves to column-oriented stats": "代价：列很多时清单里的统计信息会很大，v4 改为按列组织统计"
 };
 /* patterns for numbers that are built while animating */
 const ZH_DAY={Mon:'周一',Tue:'周二',Wed:'周三',Thu:'周四',Fri:'周五'};
@@ -903,6 +915,33 @@ slide({id:'datafiles',wl:150,title:'Data files: written once, never edited',
     const x=E('line',{x1:915,y1:300,x2:1085,y2:300,stroke:C.bad,'stroke-width':5,'stroke-linecap':'round',opacity:0});await A.fade(x,1,250);
     const g=G(sv,0,0,0);txt(g,1000,346,'no longer counted from snapshot 4',{size:14,fill:C.bad});txt(g,1000,466,'added in snapshot 4',{size:14,fill:C.hl});await A.fade(g,1,300);
     const b=G(sv,0,0,0);txt(b,640,570,'older snapshots still list f8.parquet, so their readers keep working',{size:17,w:800});await A.fade(b,1,300);
+  }});
+
+slide({id:'formats',wl:300,title:'Why three file formats',
+  sub:'Each layer uses the format that fits how it is read and written.',
+  cap:'The metadata file is small and every catalog and tool reads it, so plain JSON is enough. Manifests are read a whole entry at a time and written at every commit, which suits a row format like Avro. Data files are scanned a few columns at a time, which suits a column format like Parquet (ORC and Avro are allowed too). The cost: on very wide tables, per-column stats make manifests large, which format v4 addresses.',
+  async play(A){
+    /* a small table of cells; returns the cells so rows or columns can light up */
+    const grid=(x,y,u)=>{const g=G(sv,0,0,0),cs=[];for(let r=0;r<5;r++){cs.push([]);for(let c=0;c<6;c++)cs[r].push(E('rect',{x:x+c*38,y:y-55+r*23,width:32,height:17,rx:4,fill:u?'rgba(255,255,255,.2)':'#CFE4F4'},g));}return {g,cs};};
+    const lines=(y,a,b)=>{const g=G(sv,0,0,0);txt(g,880,y-13,a,{a:'start',size:17,w:800});txt(g,880,y+15,b,{a:'start',size:16,dim:1,w:700});return g;};
+    // 1 metadata file: JSON
+    const t1=ftile(sv,140,75,'v3.metadata.json',{w:210,icon:'file-json'});await A.pop(t1);
+    const p1=pill(sv,418,75,null,'JSON',{k:'ink',size:17,w:150});await A.pop(p1);
+    const j=G(sv,0,0,0);txt(j,695,75,'{ schema, snapshots, … }',{size:16,mono:1,w:700});await A.fade(j,1,300);
+    await A.fade(lines(75,'small, human-readable','read by every catalog and tool'),1,300);await A.wait(500);
+    // 2 manifests: Avro, row by row
+    const t2=ftile(sv,140,205,'m3.avro',{w:210,icon:'list-checks'});await A.pop(t2);
+    const p2=pill(sv,418,205,'rows-3','Avro: row by row',{k:'hl',size:16});await A.pop(p2);
+    const g2=grid(585,205,false);await A.fade(g2.g,1,300);
+    for(let r=0;r<5;r++){g2.cs[r].forEach(c=>c.setAttribute('fill',C.hl));await A.wait(170);}
+    await A.fade(lines(205,'planning reads whole entries','small files, written at every commit'),1,300);await A.wait(500);
+    // 3 data files: Parquet, column by column
+    const t3=ftile(sv,140,410,'f8.parquet',{w:210});await A.pop(t3);
+    const p3=pill(sv,418,410,'columns-3','Parquet: column by column',{k:'hl',size:16});await A.pop(p3);
+    const g3=grid(585,410,true);await A.fade(g3.g,1,300);
+    for(const c of [1,4]){for(let r=0;r<5;r++){g3.cs[r][c].setAttribute('fill',C.hl);await A.wait(90);}}
+    await A.fade(lines(410,'queries read a few columns of many rows','similar values together compress well'),1,300);await A.wait(500);
+    const k=pill(sv,640,545,'triangle-alert','cost: wide tables make manifest stats large; v4 moves to column-oriented stats',{size:16});await A.pop(k);
   }});
 
 /* ===== Reads ===== */
@@ -1548,7 +1587,7 @@ slide({id:'end',wl:380,berg:[1080,250,150],bergOp:.25,title:'Recap',
 const ORDER=[
   ['Why',['cover','lake','problem','pain','fixes']],
   ['Basics',['idea','layers']],
-  ['Anatomy',['catalog','metadata','manifestlist','manifest','datafiles']],
+  ['Anatomy',['catalog','metadata','manifestlist','manifest','datafiles','formats']],
   ['Reads',['readpath','prune-manifests','prune-files']],
   ['Writes',['commit','occ','isolation','reuse']],
   ['Time travel',['timeline','timetravel','branches','expire']],

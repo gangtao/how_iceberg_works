@@ -1,7 +1,7 @@
 const ORDER=[
   ['Why',['cover','lake','problem','pain','fixes']],
   ['Basics',['idea','layers']],
-  ['Anatomy',['catalog','metadata','manifestlist','manifest','datafiles']],
+  ['Anatomy',['catalog','metadata','manifestlist','manifest','datafiles','formats']],
   ['Reads',['readpath','prune-manifests','prune-files']],
   ['Writes',['commit','occ','isolation','reuse']],
   ['Time travel',['timeline','timetravel','branches','expire']],

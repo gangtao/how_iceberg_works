@@ -406,5 +406,17 @@
 "hidden partitions that can change": "隐藏分区，还能更换",
 "tied to one engine": "绑定一个引擎",
 "open spec, many engines": "开放规范，多种引擎",
-"one move: the table is defined by metadata, not by folders": "关键一步：表由元数据定义，而不是由文件夹定义"
+"one move: the table is defined by metadata, not by folders": "关键一步：表由元数据定义，而不是由文件夹定义",
+"Why three file formats": "为什么用三种文件格式",
+"Each layer uses the format that fits how it is read and written.": "每一层都选了最适合自己读写方式的格式。",
+"The metadata file is small and every catalog and tool reads it, so plain JSON is enough. Manifests are read a whole entry at a time and written at every commit, which suits a row format like Avro. Data files are scanned a few columns at a time, which suits a column format like Parquet (ORC and Avro are allowed too). The cost: on very wide tables, per-column stats make manifests large, which format v4 addresses.": "元数据文件很小，各种目录和工具都要读，用普通的 JSON 就够了。清单是整条整条地读，每次提交都要写，适合 Avro 这样的行存格式。数据文件每次只扫很多行里的几列，适合 Parquet 这样的列存格式（规范也允许 ORC 和 Avro）。代价是：表的列很多时，每列的统计信息会把清单撑大，v4 格式正在解决这个问题。",
+"Avro: row by row": "Avro：按行存",
+"Parquet: column by column": "Parquet：按列存",
+"small, human-readable": "很小，人能直接看懂",
+"read by every catalog and tool": "各种目录和工具都要读",
+"planning reads whole entries": "规划查询时整条整条地读",
+"small files, written at every commit": "文件小，每次提交都要写",
+"queries read a few columns of many rows": "查询只读很多行里的几列",
+"similar values together compress well": "同类数据放在一起，压缩率高",
+"cost: wide tables make manifest stats large; v4 moves to column-oriented stats": "代价：列很多时清单里的统计信息会很大，v4 改为按列组织统计"
 }
